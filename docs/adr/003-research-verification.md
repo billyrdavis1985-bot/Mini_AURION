@@ -1,6 +1,7 @@
 # ADR-003: Verifying research claims from outside sources
 
-**Status:** proposed 2026-11-14 by the reviewer, for operator approval.
+**Status:** approved 2026-11-14 by the operator (merged in #77); D3
+amended to record the decision as built (#92). Proposed by the reviewer.
 **Related:** OPERATIONS sections 1 (no agent's word is truth), 8 (tiers;
 flag never clear), 9 (hostile input). ADR-001 (contracts), ADR-002
 (demos, not gates). VISION.md B2. EXPERIMENTS F8 (verification

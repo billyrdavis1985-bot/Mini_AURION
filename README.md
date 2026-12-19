@@ -27,10 +27,10 @@ status, and the demo that proves it. In short:
 | Every action leaves a receipt | Built |
 | Cheap tiers do volume | Built ([B1 demo](docs/demos/B1.md)) |
 | Premium tiers decide and verify | Built ([B1 demo](docs/demos/B1.md)) |
-| Operator control (local Monitor) | In progress: app merged, demo pending |
-| Research from outside sources | Next (B2) |
-| Multi-agent collaboration | Later (B3) |
-| Autonomous workflow | Partial |
+| Operator control (local Monitor) | Built ([Monitor demo](docs/demos/monitor.md)) |
+| Research from outside sources | Partial: seeded, single-page envelope ([B2 demo](docs/demos/B2.md)); B4 next |
+| Multi-agent collaboration | Partial: parallel specialists and verified-only notes ([B3 demo](docs/demos/B3.md)); B4 next |
+| Autonomous workflow | Partial ([M7 demo](docs/demos/M7.md)) |
 
 ## Rules
 
