@@ -1,0 +1,148 @@
+# B4: Multi-page research by verified notes (builder task)
+
+**Moves VISION.md rows:** "Research system" and "Multi-agent" from
+Partial to Built, if and only if the demo shows each row's whole
+Meaning (the rule beside the commitment table). If it shows part, the
+rows stay Partial and the transcript names the gap.
+
+**Capability line when done:** the operator asks one open question
+over several named pages; one reader per page files verified notes
+inside the single-page envelope, an analyst on a different provider
+builds findings on those notes with the links recorded, and a
+synthesis built only from verified notes answers the question — every
+claim traceable to a quoted page, every forecast registered.
+
+**Why this, now.** It closes the three gaps the 2026-12-19 review found
+with machinery that already exists:
+
+| Gap | Evidence | How B4 closes it |
+| --- | --- | --- |
+| Research works only on one page | F13: one named page 4/4, multi-page briefs 0/6 | Each reader gets one page, the proven envelope. The multi-page part moves to the notes layer. |
+| No agent builds on another's verified note | `critic.file_note` passes no `derived_from`; B3 specialists never read each other's notes | The analyst reads only verified reader notes; its findings name the notes they rest on, filed with `derived_from`, so memory's taint propagation fires. |
+| One model wearing several hats | B3 demo: every seat `meta/muse-spark-1.1` | Readers and analyst on different providers; verifier on a provider other than the readers'. |
+
+It also retests decomposition on a genuinely multi-part task (F2):
+pages are natural parts. And it gives the open question the tiers
+exist for more than one data point (VISION.md, "What the testbed must
+measure").
+
+## Open decisions (operator + reviewer, before PR 1)
+
+1. **Seeded or discovered pages.** Recommendation: seeded. The
+   operator names 3 to 5 pages. Source discovery (search) is its own
+   capability with its own hostile-input problem, since search results
+   are untrusted too. Recorded as out of scope, not hidden. The
+   Research row's Meaning ("open questions answered from real outside
+   sources") is met by an open question over seeded pages; discovery
+   becomes its own row if wanted.
+2. **Who splits the work.** Recommendation: the page list, not the
+   planner. One reader subtask per named page, deterministic. F2 and
+   F14 show planner variance; B4 measures collaboration, not planning.
+   The planner stays available, off for this task class.
+3. **Seats.** Recommendation, with every provider already live-verified
+   in B1:
+
+   | Seat | Role in B4 | Provider |
+   | --- | --- | --- |
+   | `specialist` | reader, one per page (volume) | DeepSeek |
+   | `specialist_b` | analyst (builds on notes) | Meta or Anthropic |
+   | `verifier` | support check (D3) | not the readers' provider |
+   | `orchestrator` | synthesis | the analyst's provider or a third |
+
+   The router checks only specialist against verifier (`router.py`), so
+   the demo's routing table and transcript must show readers and
+   analyst on different providers. A router refusal is optional (rule
+   3: only if the demo needs it).
+4. **Frozen question and pages.** Operator's choice, frozen in this
+   file before the demo PR, with each page fetch-tested inside the caps
+   first. Candidate in the operator's domains: three quantum vendors'
+   public roadmap pages, asking which has the nearest dated milestone
+   and the probability each meets its next one on time. Prefer
+   milestones resolving within 12 months, so the register gets
+   forecasts that resolve this cycle (the only one registered resolves
+   2029).
+
+## Prerequisites (VISION.md rule 6: these merge before B4 runs live)
+
+- **Synth-JSON PR3** (the live §7 gate, `docs/tasks/synth-json.md`). B4's
+  synthesis must synthesize. If the gate refuses the prompt, B4 still
+  runs; the Multi-agent row then stays Partial on that point and the
+  transcript says so.
+- **Fetch hardening for many pages** (BACKLOG): a wall-clock deadline
+  per fetch; raw cap raised (e.g. 2 MB) with the **extracted text**
+  capped and marked at what a reader's context can carry; the runner
+  asserts `allow_private` is off.
+- **Verify-mode outages invalid** (BACKLOG): `--verify` legs mark
+  `support=error` invalid, as run mode does since M3.
+
+## Order of PRs (each with its capability line)
+
+1. **Prerequisites above, except synth-JSON** (one hardening PR).
+2. **Notes that name what they build on.** Findings may carry
+   `builds_on: [mem_...]`. The critic checks each id is a verified note
+   of this task, and refuses unknown, unverified or other-task ids.
+   Evidence is still required as quoted URL citations; an analyst
+   copies the cited quotes from the notes, so D1 stays mechanical.
+   `critic.file_note` passes `derived_from=builds_on`. Tests: an
+   expired parent taints its child (`derived-unverified`); a finding
+   citing another task's note is refused.
+3. **Multi-page research flow.** `Orchestrator.run_multipage(question,
+   pages, ...)` runs in three stages, with an M7 checkpoint at each
+   boundary:
+   - **Read:** one reader per page, in parallel, each with the
+     single-page instruction. D1, D2, then D3, then support-held facts
+     filed as notes.
+   - **Analyze:** the analyst sees only verified notes and files
+     assessments and forecasts with `builds_on`.
+   - **Synthesize:** from verified notes only.
+
+   Code-QA and the single-page research path stay unchanged. The
+   analyst prompt is new, versioned, and used only by this path.
+4. **Runner + demo.** A runner (or `run_research.py --pages`), a routing
+   table with at least two providers, the transcript in
+   `docs/demos/B4.md`, then an EXPERIMENTS.md entry.
+
+Hardening budget: PR 1 is the milestone's one prerequisite hardening
+PR. Fixes found during live qualification count as finishing their
+feature (rule 2).
+
+## Demo (closes the milestone)
+
+Run on the frozen question and pages, with the Monitor open:
+
+- **Brief:** facts from at least 3 pages, each a verified note filed by
+  the reader seat; at least one analyst finding whose `builds_on` names
+  notes from **at least 2 different pages**, filed with `derived_from`;
+  a synthesis that synthesizes (or the recorded fallback, if the
+  synth-JSON gate refused).
+- **Seats:** the transcript prints provider/model per seat and per
+  `model_call`. Readers and analyst on different providers.
+- **Verification:** two verify legs, with the verifier on the readers'
+  provider and on a different one, over every reader fact plus **two**
+  planted claims frozen in advance: one overreach (a real quote, a
+  claim that says more) and one wrong figure (a real quote, a changed
+  number). Report per leg: plants caught out of 2, genuine facts
+  flagged out of N, and $ per finding.
+- **Baseline:** the same question and pages through the single-
+  investigator B2 path once, recorded as it falls out (history: 0/6).
+- **Numbers:** dollars and seconds per tier, as in B1 to M7.
+
+None of this is a pass/fail gate. The rows move only if the brief shows
+the whole Meaning; the verify and baseline numbers are recorded either
+way.
+
+## Non-goals
+
+- Source discovery or search.
+- Forecast scoring (needs resolved forecasts; the calibration seed in
+  VISION.md's owners table feeds it).
+- Planner-driven splitting.
+- New eval sets.
+- Any change to code-QA prompts or the single-page research path.
+
+## Cost estimate
+
+The B2 frozen run cost $0.067 for one page with verification. B4's
+full demo (about 4 pages, an analyst, synthesis, two verify legs) is
+likely $0.30 to $0.80; set the exploratory cap at $3.00. Record
+exploratory briefs as exploratory, as B2 did with q1 to q10.
