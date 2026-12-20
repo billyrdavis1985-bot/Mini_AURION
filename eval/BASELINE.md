@@ -96,3 +96,5 @@ it is not used to compare versions.
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | solids-exploratory | 8bfdca5 | Q2 (part: 2 of 3 cases) | unknown, newsletter | 20 | 12 | 0 | $0.81 | Ran before Q1 with tier omitted: order/coverage deviation. unknown 2/10 is a registered regression; receipts show planner fragmentation (4 wrong-evidence answers, 4 declines). Planner abandoned for code-QA. |
 | gate-rerun | 8dadf72 | none (revert check) | all 5 x 5 | 25 | 17 | 0 | $0.85 | Contract v2, decompose off. 3/5 stable (settle, tier, newsletter). Zero answered-wrong; only the M3 decline mode remains. |
+| synthgate-candidate | 15e0b36 | none (synth-JSON §7 gate) | all 5 x 5 | 25 | 15 | 0 | $0.99 | Shaped synth prompt (#108). unknown 5, race 0, settle 5, tier 0, newsletter 5; 3/5 stable. Every synthesis fell back (NO_EVIDENCE). EXPERIMENTS F16. |
+| synthgate-incumbent | e0ce0b3 (15e0b36 minus #108, local) | none (synth-JSON §7 gate) | all 5 x 5 | 25 | 15 | 0 | $0.81 | Identical per case to the candidate: the prompt changed nothing. race-lock 0/5 on both (was 4/5, 2/5); the drop predates the prompt. |
