@@ -18,14 +18,16 @@ import urllib.request
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from .specialist import MAX_TOOL_CHARS
+from .specialist import MAX_TOOL_CHARS, READER_MAX_TOOL_CHARS
 
 NANO_PER_USD = 1_000_000_000
 # Per-message cap. Derived from the producer's cap, with headroom: the
 # specialist emits MAX_TOOL_CHARS plus its own marker, and an equal cap here
 # would cut that marker off and misreport the already-cut size as the file's
-# size. Any cut here is marked, never silent.
-MAX_MESSAGE_CHARS = MAX_TOOL_CHARS + 200
+# size. Any cut here is marked, never silent. The largest producer is a
+# B4 reader's page; code-QA tool results stay at MAX_TOOL_CHARS, so this
+# headroom changes nothing for them.
+MAX_MESSAGE_CHARS = max(MAX_TOOL_CHARS, READER_MAX_TOOL_CHARS) + 200
 
 _ERROR_IDENTIFIER = re.compile(r"[A-Za-z0-9_.\[\]-]{1,64}")
 _FENCED_JSON = re.compile(r"```(?:json|JSON)?[ \t]*\r?\n(.*?)\r?\n[ \t]*```",

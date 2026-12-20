@@ -99,6 +99,7 @@ class Orchestrator:
             raise ValueError("max_workers must be a positive int")
         self.max_workers = max_workers
         self._mu = threading.Lock()
+        self._register_mu = threading.Lock()
         self.messages_used = 0
         self._ckpt_plan: list = []
         self._ckpt_settled: dict = {}
@@ -277,7 +278,6 @@ class Orchestrator:
     def _synthesize_and_finish(self, task_id: str, question: str,
                                findings: list, unattempted: list) -> dict:
         accepted = [f for f in findings if f["status"] == "accepted"]
-        synth_note = ""
         if not accepted:
             return self._finish(task_id, findings, unattempted, "escalated",
                                 "CANNOT_VERIFY: no accepted findings", [], "")
@@ -302,6 +302,27 @@ class Orchestrator:
                 task_id, findings, unattempted, "partial",
                 "PARTIAL:\nCANNOT_VERIFY: no verified notes to synthesize",
                 [], "synthesis refused: no verified notes")
+        cited = {(e.get("kind"), e.get("ref"))
+                 for f in accepted for e in f["message"].evidence}
+        ok, text, evidence, synth_note = self._synthesize_notes(
+            task_id, question, notes, cited)
+        if ok:
+            return self._finish(
+                task_id, findings, unattempted,
+                "complete" if not unattempted
+                and len(accepted) == len(findings) else "partial",
+                text, evidence, "")
+        return self._finish(task_id, findings, unattempted, "partial",
+                            text, evidence, synth_note)
+
+    def _synthesize_notes(self, task_id: str, question: str, notes: list,
+                          cited: set) -> tuple:
+        """One synthesis call over verified notes, then the code gates:
+        note ids outside the set, critic failure, or evidence pointers
+        no finding cited all force the fallback. Returns (synthesized,
+        text, evidence, note); the fallback is the notes themselves,
+        never raw claims. Shared by the subtask and multi-page paths."""
+        synth_note = ""
         try:
             # Synthesis sees the question, not just the notes: without it
             # the summary drifts and the critic usually sends it to fallback.
@@ -329,16 +350,10 @@ class Orchestrator:
                 evidence=synthesis.get("evidence", []))
             check = self.critic.check(synth_msg)
             if check["verdict"] == "pass":
-                cited = {(e.get("kind"), e.get("ref"))
-                         for f in accepted for e in f["message"].evidence}
                 fresh = [(e.get("kind"), e.get("ref"))
                          for e in synth_msg.evidence]
                 if all(pointer in cited for pointer in fresh):
-                    return self._finish(
-                        task_id, findings, unattempted,
-                        "complete" if not unattempted
-                        and len(accepted) == len(findings) else "partial",
-                        synth_msg.claim, synth_msg.evidence, "")
+                    return True, synth_msg.claim, synth_msg.evidence, ""
                 synth_note = ("synthesis cited evidence no finding cited: "
                               f"{[p for p in fresh if p not in cited]}")[:300]
             else:
@@ -353,8 +368,7 @@ class Orchestrator:
         evidence = []
         for note in notes:
             evidence.extend(note["sources"])
-        return self._finish(task_id, findings, unattempted, "partial",
-                            fallback, evidence, synth_note)
+        return False, fallback, evidence, synth_note
 
     def _run_ms(self) -> int:
         started = getattr(self, "_run_started", None)
@@ -559,6 +573,13 @@ class Orchestrator:
             return {"task_id": task_id, "status": "refused",
                     "reason": "task already ended"}
         checkpoints = [r for r in prior if r["action"] == "checkpoint"]
+        if any(r["detail"].get("flow") == "multipage"
+               for r in checkpoints):
+            # Multi-page checkpoints record stage boundaries, not a
+            # subtask plan: replaying them as one would re-run nothing
+            # and synthesize from nothing. Resume is future work.
+            return {"task_id": task_id, "status": "refused",
+                    "reason": "multi-page tasks do not resume yet"}
         if not checkpoints:
             return {"task_id": task_id, "status": "refused",
                     "reason": "no checkpoint: nothing to resume"}
@@ -739,6 +760,53 @@ class Orchestrator:
                 task_id, "escalated", [], 0,
                 f"{type(exc).__name__}: {exc}"[:300], cause="error")
 
+    def run_multipage(self, task_id: str, question: str, pages: list, *,
+                      readers: list, analyst_model, contract,
+                      predictions_path, models: list,
+                      analyst_models: list | None = None) -> dict:
+        """B4: one open question over several named pages. One reader
+        per page (in parallel up to max_workers), an analyst that
+        builds only on verified reader notes, and synthesis from
+        verified notes only. See mini_aurion/multipage.py. Pages and
+        readers pair by position; the page list splits the work."""
+        from .multipage import READER_BRIEF_VERSION, MultiPageRun
+        if not isinstance(pages, list) or not pages \
+                or any(not isinstance(p, str) or not p for p in pages):
+            raise ValueError("pages must be a non-empty list of URLs")
+        if len(set(pages)) != len(pages):
+            raise ValueError("pages must be distinct")
+        if len(readers) != len(pages):
+            raise ValueError("one reader per page")
+        if len({id(r) for r in readers}) != len(readers):
+            raise ValueError("readers must be distinct (each holds its"
+                             " own tool cache)")
+        self.messages_used = 0
+        self._run_started = time.perf_counter()
+        self.receipts.append(
+            agent_id=self.agent_id, task_id=task_id, action="task_start",
+            detail={"question": question[:500], "flow": "multipage",
+                    "pages": list(pages),
+                    "readers": [r.agent_id for r in readers],
+                    "analyst": {"provider": getattr(analyst_model,
+                                                    "provider", "fixture"),
+                                "model": getattr(analyst_model,
+                                                 "model", "?")},
+                    "reader_brief": READER_BRIEF_VERSION,
+                    "contract": contract_hash(contract),
+                    **({"routing": self.routing_hash}
+                       if self.routing_hash is not None else {})},
+            outcome="ok")
+        run = MultiPageRun(self, task_id, question, pages,
+                           readers=readers, analyst_model=analyst_model,
+                           contract=contract,
+                           predictions_path=predictions_path,
+                           models=models, analyst_models=analyst_models)
+        try:
+            return run.run()
+        except Exception as exc:  # noqa: BLE001 - every task ends with task_end
+            return run._end("escalated", [], [], cause="error",
+                            error=f"{type(exc).__name__}: {exc}"[:300])
+
     def _research_inner(self, task_id: str, question: str, contract,
                         predictions_path, models: list) -> dict:
         specialist = self.specialists.get(
@@ -832,10 +900,14 @@ class Orchestrator:
                 entry["support_reason"] = out["reason"]
                 if verdict["verdict"] == "pass" \
                         and out["verdict"] == "supported":
+                    # builds_on passed the critic (B4), so it is the
+                    # note's lineage: memory taints it if a parent goes.
+                    lineage = entry.get("builds_on") or None
                     entry["note_id"] = (
                         self.critic.file_note(
                             task_id, author, entry["claim"],
-                            entry["evidence"]) or {}).get("id")
+                            entry["evidence"],
+                            derived_from=lineage) or {}).get("id")
             brief.append(entry)
         registerable = [
             finding for finding, verdict in zip(findings, checked["findings"])
@@ -843,9 +915,11 @@ class Orchestrator:
             and finding.get("type") == "forecast"
             and verdict["verdict"] == "pass"]
         if registerable:
-            register_forecasts(task_id, registerable,
-                               predictions_path=predictions_path,
-                               receipts=self.receipts, models=models)
+            # Parallel readers (B4) share one register file.
+            with self._register_mu:
+                register_forecasts(task_id, registerable,
+                                   predictions_path=predictions_path,
+                                   receipts=self.receipts, models=models)
             wanted = {id(f) for f in registerable}
             for entry, finding in zip(brief, findings):
                 if id(finding) in wanted:
