@@ -332,3 +332,56 @@ kept (OPERATIONS section 7).
   live as its newest beat: the demo's first
   three "silent" readings were a stale port
   squatter, not a dead monitor.
+
+## F16. A reply shape cannot cite what the call never sees
+
+- **Tried:** the synth-JSON section-7 gate
+  (`docs/tasks/synth-json.md`, PR 3). Candidate: main
+  `15e0b36` with the shaped synth system prompt
+  (`m0.mini-aurion-synth.v1`, #108). Incumbent: the
+  same commit with only #108 reverted (local
+  `e0ce0b3`, never pushed), so the prompt is the only
+  difference. Frozen tree `c55a621`, all seats
+  meta/muse-spark-1.1. Five serial and five parallel
+  B3 legs, plus one 5x5 code-QA batch per prompt.
+- **Result:** gate refused; the prompt is not adopted.
+  B3: 0 of 10 legs synthesized (serial 0/5, parallel
+  0/5, gate needs 4/5 each); 9 briefed partial from
+  verified notes, 1 escalated (s3, no accepted
+  finding). Code-QA: candidate 15/25, incumbent 15/25,
+  identical per case (unknown-tool 5, race-lock 0,
+  settle-source 5, tier-summary 0, newsletter 5), so
+  "match" holds and the prompt changed nothing. All 23
+  candidate synthesis attempts that reached the critic
+  failed `NO_EVIDENCE` (empty evidence list), the same
+  failure as before #108.
+- **Cost:** $2.58 (B3 legs $0.78, code-QA $0.99
+  candidate + $0.81 incumbent). A first attempt with
+  the wrong provider key got HTTP 401 on every call
+  and spent $0; it is kept as
+  `eval/synthgate-invalid-401` and counts as invalid.
+- **Likely cause (not yet proven):** the synthesis call
+  receives only `[mem_...] note text`, never the
+  evidence pointers or quotes the notes rest on. The
+  prompt asks it to cite "evidence pointers the
+  findings cited, each with its quoted text", which it
+  has never seen, so it returns no evidence. The
+  fixture proofs in #108 passed because the fixture
+  model is scripted to reply with in-set evidence.
+  Raw synthesis replies are not receipted, so whether
+  the model sent prose or `"evidence": []` is unknown.
+- **Side finding:** code-QA at `15e0b36` is 15/25 on
+  both prompts, against 17/25 at `8dadf72`
+  (gate-rerun). race-lock fell from 4/5 and 2/5 to
+  0/5; its fallback briefs read only `Ledger.reserve`
+  and miss "BEGIN IMMEDIATE". The prompt did not cause
+  this (incumbent identical); something between the two
+  commits did.
+- **Lesson (agents):** a reply-shape instruction is not
+  enough when the input lacks the material the shape
+  asks for. Test a shape against the real inputs, not a
+  scripted model.
+- **Follow-up:** a new candidate that passes each note's
+  sources (kind, ref, quote) into the synthesis call,
+  plus a receipt of the raw synthesis reply, then a new
+  gate run (section 7: no edits mid-gate).

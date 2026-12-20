@@ -70,6 +70,28 @@ code-QA run per prompt version plus five B3 leg
 pairs — roughly $2–3 at recent prices; the
 operator confirms the cap before the run.
 
+## Gate result (PR 3, 2026-12-19): refused
+
+Operator PC, candidate `15e0b36` (shaped prompt), incumbent
+`15e0b36` with only #108 reverted (local `e0ce0b3`). Tree
+`c55a621`, routing `eval/routing-b3.json` and the code-QA
+contract, all seats meta/muse-spark-1.1. Spend $2.58.
+
+| Check | Needed | Got |
+| --- | --- | --- |
+| B3 serial synthesized | 4 of 5 | 0 of 5 (4 fallback, 1 escalated) |
+| B3 parallel synthesized | 4 of 5 | 0 of 5 (5 fallback) |
+| Code-QA candidate vs incumbent | beat or match | 15/25 vs 15/25, identical per case |
+
+The prompt is not adopted, and the milestone closes unadopted.
+Every candidate synthesis failed `NO_EVIDENCE`, as it did before
+#108. The likely cause is the input, not the shape: synthesis sees
+`[mem_...] text` and never sees the notes' evidence pointers or
+quotes, so it has nothing valid to cite. The analysis is in
+EXPERIMENTS F16. A retry is a new candidate (note sources passed
+into the call, raw reply receipted) and a new gate run.
+Outputs and receipts are local under `eval/synthgate/`.
+
 ## Demo (closes the milestone)
 
 Adopted: a B3 serial+parallel pair whose briefs
