@@ -1,3 +1,4 @@
+import json
 import os
 import tempfile
 import unittest
@@ -8,7 +9,8 @@ from mini_aurion.fixture import FakeModel, FakeTools
 from mini_aurion.ledger import Ledger
 from mini_aurion.memory import Memory
 from mini_aurion.messages import AgentMessage
-from mini_aurion.orchestrator import Orchestrator, SYNTH_SYSTEM_PROMPT
+from mini_aurion.orchestrator import (Orchestrator, SYNTH_SYSTEM_PROMPT,
+                                     SYNTH_VERSION, render_synth_note)
 from mini_aurion.receipts import ReceiptStore
 from mini_aurion.specialist import Specialist
 from mini_aurion.tools import ToolRegistry, ToolWrapper
@@ -296,7 +298,7 @@ class OrchestratorTests(unittest.TestCase):
         synth_input = self.last_orc_model.seen[-1]
         formats = [m for m in synth_input if m.get("role") == "format"]
         self.assertEqual(len(formats), 1)
-        self.assertIn("quoted text", formats[0]["text"])
+        self.assertIn("citation objects", formats[0]["text"])
 
     def test_critic_verdicts_are_receipted_with_claims(self):
         orc = self.build(
@@ -391,6 +393,56 @@ class OrchestratorTests(unittest.TestCase):
         self.assertEqual(result["status"], "complete")
         self.assertEqual(result["text"], "A, briefly")
         self.assertFalse(result["text"].startswith("PARTIAL:"))
+
+    def test_synthesis_notes_carry_their_citations(self):
+        # F16: without the notes' citations the model has nothing
+        # valid to cite. Each note message ends in a citations line
+        # holding exactly the sources the note was verified on.
+        orc = self.build(
+            plan({"id": "s1", "brief": "b1", "specialist": "alpha"}),
+            {"alpha": [answer("A")]})
+        orc.run("t1", "question?")
+        notes = [m["text"] for m in self.last_orc_model.seen[-1]
+                 if m.get("role") == "note"]
+        self.assertEqual(len(notes), 1)
+        self.assertRegex(notes[0], r"^\[mem_[0-9a-f]{16}\] A\n")
+        line = notes[0].splitlines()[-1]
+        self.assertTrue(line.startswith("citations: "))
+        self.assertEqual(json.loads(line[len("citations: "):]),
+                         GOOD_EVIDENCE)
+
+    def test_render_synth_note_keeps_url_snapshot_and_drops_nulls(self):
+        snap = "a" * 64
+        text = render_synth_note({
+            "id": "mem_0123456789abcdef", "text": "claim",
+            "sources": [
+                {"kind": "url", "ref": "https://x.test/p",
+                 "quote": "quoted text here", "snapshot": snap},
+                {"kind": "file", "ref": "a.txt:1",
+                 "quote": "real file content", "snapshot": None},
+                "not a source"]})
+        cites = json.loads(text.splitlines()[-1][len("citations: "):])
+        self.assertEqual(cites[0]["snapshot"], snap)
+        self.assertNotIn("snapshot", cites[1])
+        self.assertEqual(len(cites), 2)
+        self.assertIn("snapshot", SYNTH_SYSTEM_PROMPT)
+        self.assertTrue(SYNTH_VERSION.endswith(".v2"))
+
+    def test_synthesis_reply_is_receipted(self):
+        orc = self.build(
+            plan({"id": "s1", "brief": "b1", "specialist": "alpha"}),
+            {"alpha": [answer("A")]}, synth_text="x" * 5000,
+            synth_evidence=[])
+        result = orc.run("t1", "q?")
+        self.assertEqual(result["status"], "partial")
+        replies = [r for r in self.receipts.read_all()
+                   if r["action"] == "synthesis_reply"]
+        self.assertEqual(len(replies), 1)
+        detail = replies[0]["detail"]
+        self.assertEqual(detail["prompt_version"], SYNTH_VERSION)
+        self.assertEqual(detail["text_chars"], 5000)
+        self.assertEqual(len(detail["text"]), 2000)
+        self.assertEqual(detail["evidence_items"], 0)
 
     def test_synthesis_citing_outside_notes_falls_back(self):
         orc = self.build(

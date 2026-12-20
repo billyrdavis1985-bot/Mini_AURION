@@ -113,6 +113,25 @@ def reader_script(url, finding=None):
         {"text": json.dumps({"findings": [finding]})}]
 
 
+def echo_synth_from_citations(messages):
+    """A synthesis seat that knows only what it is shown: it cites the
+    first note by id and copies that note's first citation, then
+    replies as JSON text through the live parser. Before synth v2 the
+    call carried no citations, so this seat could cite nothing (F16)."""
+    from mini_aurion.provider_http import parse_text_reply
+    for m in messages:
+        if m.get("role") != "note":
+            continue
+        note_id = re.match(r"\[(mem_[0-9a-f]{16})\]", m["text"]).group(1)
+        line = [ln for ln in m["text"].splitlines()
+                if ln.startswith("citations: ")][-1]
+        cite = json.loads(line[len("citations: "):])[0]
+        return parse_text_reply(json.dumps(
+            {"claim": f"Vendor B is nearest [{note_id}].",
+             "evidence": [cite], "confidence": 0.7}))
+    return {"text": "CANNOT_VERIFY", "tool_calls": []}
+
+
 class MultiPageTests(unittest.TestCase):
     def setUp(self):
         self.s = B4State()
@@ -202,6 +221,19 @@ class MultiPageTests(unittest.TestCase):
         self.assertEqual(end["flow"], "multipage")
         self.assertEqual(end["pages_with_notes"], 3)
         self.assertTrue(end["synthesized"])
+
+    def test_synthesis_cites_url_evidence_copied_from_its_notes(self):
+        # Synth v2: notes carry their citations, snapshot included,
+        # so a seat with no other knowledge can cite them verifiably.
+        orc, readers = self.build(synth=echo_synth_from_citations)
+        out = self.run_mp(orc, readers)
+        self.assertTrue(out["synthesized"], out)
+        self.assertEqual(out["status"], "complete", out)
+        self.assertEqual(out["evidence"][0]["kind"], "url")
+        self.assertRegex(out["evidence"][0]["snapshot"], r"^[0-9a-f]{64}$")
+        reply = self.receipts("synthesis_reply")[-1]["detail"]
+        self.assertEqual(reply["evidence_items"], 1)
+        self.assertEqual(reply["evidence"], out["evidence"])
 
     def test_seats_are_receipted_per_call(self):
         orc, readers = self.build()
