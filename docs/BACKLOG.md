@@ -20,12 +20,12 @@ milestone needs it (VISION.md rule 4).
 | Pid reuse phase 1 landed (M7 PR4: `kill_task` refuses when receipts show `task_end`); phase 2 (record process start time, check before signalling) still open | #72 backlog note + M7 PR4 | when next touched |
 | Model cost rides on shared mutable state (`last_cost_nano` read after `complete()`, wrapper `last_*` reads after `backend.call`). Parallel sharing is correct today only via the pair-locks; return cost in the reply dict so spend attribution cannot depend on locking discipline. | B3 PR2 | when the model protocol is next touched |
 | The synthesis call never sees the JSON reply shape (it lives only in the specialists' system prompt), so live syntheses arrive as prose, fail NO_EVIDENCE, and fall back; every recorded B3 leg fell back. Instruct the shape in SYNTH_FORMAT or a synth system prompt. Prompt change: needs the section 7 gate, and re-baselines code-QA. | B3 demo (F14) | in progress: task doc #107, shaped prompt + fixture proofs #108; live §7 gate (PR3) pending. Prerequisite for B4 |
-| Shared notes are filed without `derived_from` (`critic.file_note`), so no note records what it was built on and memory's taint propagation never fires. The Multi-agent row needs it. | review 2026-12-19 | B4 |
 
 ## Closed
 
 | Item | Closed by |
 | --- | --- |
+| Shared notes filed without `derived_from`, so taint propagation never fired | B4 PR2 (`builds_on` checked by the critic; `file_note(derived_from=)`; dispute and stale-at-verify taint descendants; a tainted or unverified-parent entry never verifies) |
 | `fetch_url` had no total deadline (slow drip held a fetch for minutes) | B4 PR1 (`DEFAULT_DEADLINE_SECONDS`, whole fetch incl. hops; `FETCH_DEADLINE`) |
 | `fetch_url` raw cap 256 KB refused most modern pages | B4 PR1 (raw cap 2 MB; extracted text capped at `MAX_TEXT_CHARS` with a marker stored in the snapshot) |
 | `allow_private` could reach a live run | B4 PR1 (`require_public_only`, called by the research runner) |

@@ -27,6 +27,22 @@ def _normalize(path: str) -> str:
     return posixpath.normpath(path.replace("\\", "/"))
 
 
+def _squash(text) -> str:
+    return " ".join(str(text or "").split())
+
+
+def _same_cite(item: dict, source: dict) -> bool:
+    """item cites the same bytes as source: same kind, ref and
+    snapshot, and its quote is the source's quote or a part of it."""
+    if not isinstance(item, dict):
+        return False
+    for key in ("kind", "ref", "snapshot"):
+        if item.get(key) != source.get(key):
+            return False
+    quote = _squash(item.get("quote"))
+    return bool(quote) and quote in _squash(source.get("quote"))
+
+
 class Critic:
     def __init__(self, agent_id: str, memory, *, receipts,
                  read_tools: frozenset = frozenset({"read_file"}),
@@ -64,7 +80,8 @@ class Critic:
         return {"verdict": "pass", "catches": [], "by": self.agent_id}
 
     def file_note(self, task_id: str, author: str, text: str,
-                  sources: list) -> dict | None:
+                  sources: list,
+                  derived_from: list | None = None) -> dict | None:
         """File a critic-passed finding as a shared note, then verify
         it mechanically as this critic. Call only on findings this
         critic passed: read-before-cite was established by the pass,
@@ -72,9 +89,12 @@ class Critic:
         support-failed claims never reach here (the caller filters);
         a verified note means the sources resolve, nothing more.
         Failures receipt and return None: the finding stands, the
-        copy is dropped, and the missing note is visible."""
+        copy is dropped, and the missing note is visible.
+        derived_from names the notes this finding builds on (its
+        checked builds_on), so memory's taint propagation reaches it."""
         try:
             entry = self.memory.write(author, text, sources,
+                                      derived_from=derived_from,
                                       task_id=task_id)
         except MemoryError as exc:
             self.receipts.append(
@@ -86,7 +106,9 @@ class Critic:
             agent_id=self.agent_id, task_id=task_id,
             action="memory_write",
             detail={"entry_id": entry["id"],
-                    "status": entry["status"]}, outcome="ok")
+                    "status": entry["status"],
+                    **({"derived_from": list(derived_from)}
+                       if derived_from else {})}, outcome="ok")
         try:
             verified = self.memory.verify(
                 entry["id"], self.agent_id, mechanical=True)
@@ -145,6 +167,9 @@ class Critic:
                 for item in finding.get("evidence", []):
                     reasons.extend(
                         self._item_catches(message.task_id, item))
+            if not reasons and "builds_on" in finding:
+                reasons.extend(self._builds_on_catches(
+                    message.task_id, finding))
             ftype = finding.get("type") if isinstance(finding, dict) \
                 else None
             if reasons:
@@ -160,6 +185,39 @@ class Critic:
         return {"verdict": "fail" if failed else "pass",
                 "catches": [c for one in checked for c in one["catches"]],
                 "findings": checked, "by": self.agent_id}
+
+    def _builds_on_catches(self, task_id: str, finding: dict) -> list:
+        """B4: a finding that names the notes it builds on must name
+        verified notes of this task, and every quote it cites must be
+        one those notes cite (same page, same snapshot, the quote or a
+        part of it). An analyst sees notes, not pages, so anything it
+        quotes from elsewhere is invented provenance."""
+        catches = []
+        notes = []
+        for note_id in finding["builds_on"]:
+            try:
+                note = self.memory.get(note_id)
+            except MemoryError:
+                catches.append(f"builds_on {note_id}: unknown note")
+                continue
+            if note.get("task_id") != task_id:
+                catches.append(f"builds_on {note_id}: note of another"
+                               " task")
+            elif note["status"] != "verified":
+                catches.append(f"builds_on {note_id}: note is"
+                               f" {note['status']}, not verified")
+            else:
+                notes.append(note)
+        if catches:
+            return catches
+        pool = [src for note in notes for src in note["sources"]
+                if isinstance(src, dict)]
+        for item in finding.get("evidence", []):
+            if not any(_same_cite(item, src) for src in pool):
+                catches.append(
+                    f"{item.get('kind')}:{item.get('ref')}: quote not in"
+                    " the notes this finding builds on")
+        return catches
 
     def _was_read(self, task_id: str, ref: str) -> bool:
         path = _normalize(ref.partition(":")[0])
