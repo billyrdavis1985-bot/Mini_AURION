@@ -28,7 +28,20 @@ from pathlib import Path
 from urllib.parse import urljoin, urlsplit
 
 DEFAULT_TIMEOUT_SECONDS = 20.0
-DEFAULT_MAX_BYTES = 256_000
+# Wall-clock bound on one whole fetch, every redirect hop and every
+# body read included. The socket timeout is per operation, so a server
+# dripping one byte per interval could hold a fetch for minutes inside
+# the size cap without this (B2 review #79).
+DEFAULT_DEADLINE_SECONDS = 45.0
+# Raw body cap. 256 KB refused github.com in #79's live check; most
+# modern pages carry far more markup than text. The cap that matters to
+# a reader is the extracted-text cap below.
+DEFAULT_MAX_BYTES = 2_000_000
+# Extracted-text cap: what one reader's context can carry. Truncation
+# is marked inside the stored text, so the snapshot (and every quote
+# checked against it) shows that the page was cut, never hides it.
+MAX_TEXT_CHARS = 48_000
+READ_CHUNK = 65_536
 MAX_REDIRECTS = 5
 ALLOWED_CONTENT_TYPES = ("text/html", "text/plain")
 USER_AGENT = "Mini-AURION-research/1 (+local research tool; no cookies)"
@@ -201,9 +214,33 @@ def _content_type_ok(value: str | None) -> str:
     return value
 
 
+def _remaining(deadline: float) -> float:
+    left = deadline - time.monotonic()
+    if left <= 0:
+        raise FetchError("FETCH_DEADLINE", "fetch exceeded its deadline")
+    return left
+
+
+def cap_text(text: str, max_chars: int = MAX_TEXT_CHARS) -> tuple:
+    """Cut extracted text at max_chars with a visible marker. Returns
+    (text, truncated)."""
+    if len(text) <= max_chars:
+        return text, False
+    return (text[:max_chars] +
+            f"\n[text truncated: showing {max_chars} of {len(text)}"
+            " chars]"), True
+
+
 def _one_hop(scheme: str, address: str, host: str, port: int, path: str,
-             timeout_seconds: float, max_bytes: int) -> tuple:
-    """One checked request. Returns (status, headers, body) or raises."""
+             timeout_seconds: float, max_bytes: int,
+             deadline: float | None = None) -> tuple:
+    """One checked request. Returns (status, headers, body) or raises.
+    With a deadline, every socket operation waits at most the time
+    left, and the body is read in chunks so a slow drip runs out the
+    clock instead of the size cap."""
+    if deadline is None:
+        deadline = time.monotonic() + DEFAULT_DEADLINE_SECONDS
+    timeout_seconds = min(timeout_seconds, _remaining(deadline))
     host_header = host if port in (80, 443) else f"{host}:{port}"
     headers = {"Host": host_header, "User-Agent": USER_AGENT,
                "Accept": "text/html,text/plain",
@@ -218,6 +255,9 @@ def _one_hop(scheme: str, address: str, host: str, port: int, path: str,
             conn = _PinnedHTTPConnection(address, port,
                                          timeout=timeout_seconds)
         conn.request("GET", path, headers=headers)
+        # Hold the socket now: with Connection: close, getresponse()
+        # hands it to the response and clears conn.sock.
+        sock = conn.sock
         resp = conn.getresponse()
         status = resp.status
         location = resp.getheader("Location")
@@ -230,10 +270,29 @@ def _one_hop(scheme: str, address: str, host: str, port: int, path: str,
                                      "content length exceeds the cap")
             except ValueError:
                 pass
-        body = resp.read(max_bytes + 1)
+        chunks: list[bytes] = []
+        got = 0
+        while got <= max_bytes:
+            left = min(timeout_seconds, _remaining(deadline))
+            if sock is not None and sock.fileno() >= 0:
+                # A closed socket (fileno -1) means http.client already
+                # buffered the whole body: nothing left to block on.
+                sock.settimeout(left)
+            chunk = resp.read1(min(READ_CHUNK, max_bytes + 1 - got))
+            if not chunk:
+                break
+            chunks.append(chunk)
+            got += len(chunk)
+            _remaining(deadline)
+        body = b"".join(chunks)
     except FetchError:
         raise
     except (OSError, http.client.HTTPException) as exc:
+        if time.monotonic() >= deadline:
+            # The socket timeout was clipped to the time left: a
+            # timeout here is the deadline firing, not a transport bug.
+            raise FetchError("FETCH_DEADLINE",
+                             "fetch exceeded its deadline") from exc
         raise FetchError("FETCH_TRANSPORT",
                          f"{type(exc).__name__}") from exc
     finally:
@@ -249,26 +308,33 @@ def _one_hop(scheme: str, address: str, host: str, port: int, path: str,
 def fetch_page(url: str, *, timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS,
                max_bytes: int = DEFAULT_MAX_BYTES,
                allow_private: bool = False,
-               max_redirects: int = MAX_REDIRECTS) -> dict:
+               max_redirects: int = MAX_REDIRECTS,
+               deadline_seconds: float = DEFAULT_DEADLINE_SECONDS,
+               max_text_chars: int = MAX_TEXT_CHARS) -> dict:
     """Fetch one URL through the D5 gates. Returns the final URL,
-    status, content type and extracted text."""
+    status, content type and extracted text (capped and marked). The
+    deadline covers the whole fetch, every hop included."""
+    deadline = time.monotonic() + deadline_seconds
     current = url
     for _ in range(max_redirects + 1):
+        _remaining(deadline)
         scheme, host, port, path = parse_url(current)
         address = resolve_and_check(host, port,
                                     allow_private=allow_private)
         status, content_type, location, body = _one_hop(
             scheme, address, host, port, path,
-            timeout_seconds, max_bytes)
+            timeout_seconds, max_bytes, deadline)
         if status in (301, 302, 303, 307, 308) and location:
             current = urljoin(current, location)
             continue
         if status != 200:
             raise FetchError("FETCH_HTTP", f"HTTP {status}")
         content_type = _content_type_ok(content_type)
+        text, truncated = cap_text(html_to_text(body, content_type),
+                                   max_text_chars)
         return {"final_url": current, "status": status,
                 "content_type": content_type,
-                "text": html_to_text(body, content_type)}
+                "text": text, "truncated": truncated}
     raise FetchError("FETCH_TOO_MANY_REDIRECTS",
                      f"more than {max_redirects} redirects")
 
@@ -301,19 +367,24 @@ def fetch_url(url: str, *, snapshot_dir,
               timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS,
               max_bytes: int = DEFAULT_MAX_BYTES,
               allow_private: bool = False,
-              max_redirects: int = MAX_REDIRECTS) -> dict:
+              max_redirects: int = MAX_REDIRECTS,
+              deadline_seconds: float = DEFAULT_DEADLINE_SECONDS,
+              max_text_chars: int = MAX_TEXT_CHARS) -> dict:
     """Fetch, snapshot, and report. The model-facing result carries the
     snapshot hash it must cite; the bytes live under snapshot_dir."""
     page = fetch_page(url, timeout_seconds=timeout_seconds,
                       max_bytes=max_bytes, allow_private=allow_private,
-                      max_redirects=max_redirects)
+                      max_redirects=max_redirects,
+                      deadline_seconds=deadline_seconds,
+                      max_text_chars=max_text_chars)
     digest, _ = write_snapshot(
         snapshot_dir, url=url, final_url=page["final_url"],
         status=page["status"], content_type=page["content_type"],
         text=page["text"])
     return {"text": page["text"], "snapshot": digest,
             "final_url": page["final_url"], "status": page["status"],
-            "content_type": page["content_type"]}
+            "content_type": page["content_type"],
+            "truncated": page["truncated"]}
 
 
 class FetchBackend:
@@ -323,11 +394,15 @@ class FetchBackend:
 
     def __init__(self, snapshot_dir, *, timeout_seconds: float =
                  DEFAULT_TIMEOUT_SECONDS, max_bytes: int = DEFAULT_MAX_BYTES,
-                 allow_private: bool = False):
+                 allow_private: bool = False,
+                 deadline_seconds: float = DEFAULT_DEADLINE_SECONDS,
+                 max_text_chars: int = MAX_TEXT_CHARS):
         self.snapshot_dir = snapshot_dir
         self.timeout_seconds = timeout_seconds
         self.max_bytes = max_bytes
         self.allow_private = allow_private
+        self.deadline_seconds = deadline_seconds
+        self.max_text_chars = max_text_chars
         self.last_cost_nano = 0
         self.last_receipt_detail: dict | None = None
 
@@ -339,12 +414,23 @@ class FetchBackend:
         out = fetch_url(
             args["url"], snapshot_dir=self.snapshot_dir,
             timeout_seconds=self.timeout_seconds, max_bytes=self.max_bytes,
-            allow_private=self.allow_private)
+            allow_private=self.allow_private,
+            deadline_seconds=self.deadline_seconds,
+            max_text_chars=self.max_text_chars)
         self.last_cost_nano = 0
         self.last_receipt_detail = {
             "snapshot": out["snapshot"], "final_url": out["final_url"],
-            "status": out["status"]}
+            "status": out["status"], "truncated": out["truncated"]}
         return out
+
+
+def require_public_only(backend) -> None:
+    """Live runners call this on every fetch backend they build.
+    allow_private disables D5 entirely; it exists for loopback tests,
+    and no flag or config path may carry it into a live run."""
+    if getattr(backend, "allow_private", True) is not False:
+        raise FetchError("FETCH_PRIVATE_ENABLED",
+                         "live fetch backends must keep allow_private off")
 
 
 def register_fetch_tool(registry, snapshot_dir, **kwargs) -> None:

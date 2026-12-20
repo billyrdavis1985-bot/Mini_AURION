@@ -31,7 +31,8 @@ from eval.grade_code_qa import (INVALID_CAUSES, NANO_PER_USD,  # noqa: E402
 from mini_aurion.contract import (Criterion, TaskContract,  # noqa: E402
                                   contract_hash)
 from mini_aurion.critic import Critic  # noqa: E402
-from mini_aurion.fetcher import FetchBackend  # noqa: E402
+from mini_aurion.fetcher import (FetchBackend, FetchError,  # noqa: E402
+                                 require_public_only)
 from mini_aurion.ledger import Ledger  # noqa: E402
 from mini_aurion.memory import Memory  # noqa: E402
 from mini_aurion.orchestrator import Orchestrator  # noqa: E402
@@ -167,9 +168,13 @@ def run_mode(args, head: str) -> int:
                     mechanical_checks=frozenset({"critic"}))
     try:
         registry = ToolRegistry()
+        backend = FetchBackend(state_dir)
+        try:
+            require_public_only(backend)
+        except FetchError as exc:
+            return _refuse(str(exc))
         registry.register(
-            "fetch_url", "READ", 0,
-            FetchBackend(state_dir),
+            "fetch_url", "READ", 0, backend,
             description="Fetch a public web page. The result names"
                         " the snapshot hash of what you read; cite that"
                         " hash, never a URL you did not fetch.",
@@ -275,6 +280,18 @@ def _replay_finding(finding: dict) -> dict:
     return out
 
 
+def verify_leg_status(findings: list) -> tuple:
+    """M3 for verify legs: a verifier outage is an invalid leg, not a
+    result. Any support=error makes the whole leg invalid, so a downed
+    verifier seat can never read as flags (run mode does this since
+    M3). Returns (status, reasons)."""
+    errors = [f for f in findings if f.get("support") == "error"]
+    if errors:
+        return "invalid", [f"invalid leg: verifier outage"
+                           f" ({len(errors)} support checks errored)"]
+    return "complete", []
+
+
 def verify_mode(args, head: str) -> int:
     eval_started = time.perf_counter()
     router = _load_routing(args.routing)
@@ -318,14 +335,21 @@ def verify_mode(args, head: str) -> int:
         findings.append(planted)
         result = orc.verify_findings(
             task_id, findings, brief_task_id=brief.get("task_id", ""))
+        status, reasons = verify_leg_status(result["findings"])
+        end_detail = {"status": "complete" if not reasons
+                      else "escalated",
+                      "findings": len(result["findings"]),
+                      "flagged": len(
+                          [f for f in result["findings"]
+                           if f["support"] not in ("supported",
+                                                   "error")])}
+        if reasons:
+            end_detail["cause"] = "error"
+            end_detail["error"] = reasons[0]
         receipts.append(
             agent_id="orc", task_id=task_id, action="task_end",
-            detail={"status": "complete",
-                    "findings": len(result["findings"]),
-                    "flagged": len(
-                        [f for f in result["findings"]
-                         if f["support"] != "supported"])},
-            outcome="ok")
+            detail=end_detail,
+            outcome="ok" if not reasons else "escalated")
         try:
             spent = ledger.spend(task_id)["settled_nano"]
         except Exception:
@@ -335,6 +359,7 @@ def verify_mode(args, head: str) -> int:
             "planted_claim": planted.get("claim", ""),
             "verifier_seat": router.resolved().get("verifier", {}),
             "routing": router.table_hash(), "runner_commit": head,
+            "status": status, "invalid_reasons": reasons,
             "findings": result["findings"], "spent_nano": spent,
             "by_provider": ledger.spend(task_id)["by_provider"],
             "elapsed_s": round(time.perf_counter() - eval_started, 1),
@@ -345,6 +370,8 @@ def verify_mode(args, head: str) -> int:
                 f"finding {i}"
             print(f"{mark} d1={finding['d1']} support={finding['support']}"
                   f" :: {finding['support_reason'][:80]}")
+        for reason in reasons:
+            print(f"INVALID {reason}")
         print(f"wrote {args.out}")
         print(f"eval spend: {spent} nanoUSD"
               f" ({spent / NANO_PER_USD:.8f} USD)")

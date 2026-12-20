@@ -18,18 +18,18 @@ milestone needs it (VISION.md rule 4).
 | EXPERIMENTS.md entries out of order (F7, F11, F10, F9, F8) | B1 review | when next touched |
 | Stronger G2: reader shows only files tracked at the frozen commit | PR #20 | when eval trees are reused |
 | Pid reuse phase 1 landed (M7 PR4: `kill_task` refuses when receipts show `task_end`); phase 2 (record process start time, check before signalling) still open | #72 backlog note + M7 PR4 | when next touched |
-| `fetch_url` has a per-operation socket timeout but no total deadline: a slow-drip server can hold one fetch for minutes within the size cap. Add a wall-clock deadline per fetch. | B2 review (#79) | B4, before it runs (many fetches per brief; M7 makes unattended runs possible) |
-| `fetch_url` caps the **raw** body at 256 KB; github.com alone exceeded it in #79's live check. Most modern pages will. Cap the raw read higher (e.g. 2 MB) and cap the **extracted text** at what the context can carry. | #79 live evidence | B4, before it runs (the B2 demo stayed on one page that fit; B4 fetches several) |
-| `FetchBackend(allow_private=True)` disables D5 entirely; it exists for loopback tests. The research runner should assert it is off, so no future flag or config path can enable it live. | B2 review (#79) | when next touched |
 | Model cost rides on shared mutable state (`last_cost_nano` read after `complete()`, wrapper `last_*` reads after `backend.call`). Parallel sharing is correct today only via the pair-locks; return cost in the reply dict so spend attribution cannot depend on locking discipline. | B3 PR2 | when the model protocol is next touched |
 | The synthesis call never sees the JSON reply shape (it lives only in the specialists' system prompt), so live syntheses arrive as prose, fail NO_EVIDENCE, and fall back; every recorded B3 leg fell back. Instruct the shape in SYNTH_FORMAT or a synth system prompt. Prompt change: needs the section 7 gate, and re-baselines code-QA. | B3 demo (F14) | in progress: task doc #107, shaped prompt + fixture proofs #108; live §7 gate (PR3) pending. Prerequisite for B4 |
-| Research verify mode (`eval/run_research.py --verify`) prints `support=error` but never marks the leg invalid; run mode does since M3. A verifier outage in a verify leg reads as flags, which is the blind spot M3 closed for run mode. | review 2026-12-19 | B4 (its demo uses verify legs) |
 | Shared notes are filed without `derived_from` (`critic.file_note`), so no note records what it was built on and memory's taint propagation never fires. The Multi-agent row needs it. | review 2026-12-19 | B4 |
 
 ## Closed
 
 | Item | Closed by |
 | --- | --- |
+| `fetch_url` had no total deadline (slow drip held a fetch for minutes) | B4 PR1 (`DEFAULT_DEADLINE_SECONDS`, whole fetch incl. hops; `FETCH_DEADLINE`) |
+| `fetch_url` raw cap 256 KB refused most modern pages | B4 PR1 (raw cap 2 MB; extracted text capped at `MAX_TEXT_CHARS` with a marker stored in the snapshot) |
+| `allow_private` could reach a live run | B4 PR1 (`require_public_only`, called by the research runner) |
+| Verify-mode outages read as flags | B4 PR1 (`verify_leg_status`: any `support=error` marks the leg invalid) |
 | Memory module is never written by any agent in the loop | #94 (critic files and mechanically verifies notes; research path files support-held facts) |
 | Verifier identity should come from the orchestrator, not a string | #54 (router builds every seat's model) |
 | README still says Milestone 3 | #51 |
