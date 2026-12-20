@@ -34,13 +34,17 @@ and probabilities, which is why the later milestones exist.
 | Every action leaves a receipt | Hash-chained receipts, spend ledger, policy gate, task contracts, scope gate | **Built** | `tests/`, drift-batch-2 (gate holds) |
 | Cheap tiers do volume | Different models (ideally different providers) in different roles, chosen by a router | **Built** | `docs/demos/B1.md` |
 | Premium tiers decide and verify | A verifier on a different model/provider than the investigator; flags, never clears | **Built** | `docs/demos/B1.md` |
-| Research system | Open questions answered from real outside sources, not only the repo's own code | **Built** | `docs/demos/B2.md` |
-| Multi-agent | Agents that build on each other's **verified** findings through shared memory, not one model wearing several hats | **Built** | `docs/demos/B3.md` |
+| Research system | Open questions answered from real outside sources, not only the repo's own code | **Partial**: works inside a seeded, single-page envelope. The operator names the page; one named page per brief completes 4/4, multi-page briefs refuse 0/6, and there is no source discovery (F13). Built: fetch with D5 safety, quoted snapshots, typed claims, support verifier, forecast register. | `docs/demos/B2.md`; Built at the B4 demo |
+| Multi-agent | Agents that build on each other's **verified** findings through shared memory, not one model wearing several hats | **Partial**: parallel specialists, verified-only notes, and verified-only synthesis are built (B3). Not yet shown: an agent building on another agent's verified note (notes are filed with no `derived_from` link, and the B3 specialists never read each other's notes); different models in different seats (the B3 demo ran every seat on `meta/muse-spark-1.1`); synthesis that synthesizes (every recorded B3 leg fell back to concatenating notes, F14). | `docs/demos/B3.md`; Built at the B4 demo |
 | Autonomous workflow | A task runs several steps without the operator between them, inside stage bounds | Partial (single task, read-only) | B3 demo + `docs/demos/M7.md` |
 | Operator control | Kill switch, caps and approvals with a surface the operator can use | **Built** | `docs/demos/monitor.md` |
 
 A row moves only by a PR that says, in its capability line, which row it
-moves. The reviewer checks that line first.
+moves. The reviewer checks that line first. A row reads **Built** only
+when its demo shows the row's whole meaning, as written in the Meaning
+column; a demo that shows part of it moves the row to Partial and names
+the missing part. (Added 2026-12-19, after Research and Multi-agent read
+Built on demos that showed part of their meaning.)
 
 ## Build order (operator's decision: tiers first)
 
@@ -88,15 +92,21 @@ and the outcome.
 different provider catch errors the investigator makes? B1 proved the
 seats connect; it did not test this. The judge today is a relevance
 flag, and a passing run only shows the verifier did not spoil a correct
-answer (F11 run B). B2's demo answers it once, with a planted
-unsupported claim. Later milestones measure it properly if the first
-result is interesting.
+answer (F11 run B). B2's demo answered it once, with a planted
+unsupported claim: a same-provider and a cross-provider verifier both
+flagged the plant and both stood the one genuine fact (F13). That is
+one plant and one fact, so it shows the support check works; it does
+not show whether provider diversity matters. B4 measures it across
+several pages, with different providers in the reader and verifier
+seats.
 
 ## Open questions and owners
 
 | Question | Owner | Needed by |
 | --- | --- | --- |
-| ADR-003: how predictive and probabilistic claims are verified (provenance now, calibration over time), and what the verifier seat checks beyond relevance | reviewer drafts, operator approves | **drafted** (`docs/adr/003-research-verification.md`); approved by merging it |
-| B2's first real research question, in the operator's own domain | operator | before B2 PR 5 (the demo); PRs 1 to 4 do not need it (`docs/tasks/B2-research.md`) |
+| ADR-003: how predictive and probabilistic claims are verified (provenance now, calibration over time), and what the verifier seat checks beyond relevance | reviewer drafts, operator approves | **done**: approved by merge (#77, 2026-11-14); D3 amended to match the build (#92) |
+| B2's first real research question, in the operator's own domain | operator | **done**: frozen in `docs/tasks/B2-research.md` (#90) |
+| Calibration seed: 5 to 10 single-page questions whose forecasts resolve within 90 days (scheduled data releases are ideal), so PRAXIS gets resolved forecasts this quarter. The only registered forecast resolves 2029-12-31. | operator | soon; can run alongside B4, ~$0.20 |
+| B4's frozen multi-page question and page list | operator | before B4's demo PR (`docs/tasks/B4-multipage.md`) |
 | PRAXIS: a one-paragraph description of its architecture, so findings can be tagged for it | operator | **done** (paragraph in intro; RIP confirmed a separate project) |
 | A local model strong enough to investigate, or local stays a $0 support seat (F11) | operator | no deadline; DeepSeek is the cheap investigation seat meanwhile |
