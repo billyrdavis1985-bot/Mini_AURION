@@ -131,7 +131,29 @@ def validate_finding(finding) -> list[str]:
         reasons.append("evidence items must be objects")
     if ftype == "forecast":
         reasons.extend(_validate_forecast_fields(finding))
+    if "builds_on" in finding:
+        reasons.extend(_validate_builds_on(finding["builds_on"]))
     return reasons
+
+
+BUILDS_ON_RE = re.compile(r"mem_[0-9a-f]{16}")
+MAX_BUILDS_ON = 20
+
+
+def _validate_builds_on(builds_on) -> list[str]:
+    """Shape only. Whether each id is a verified note of this task is
+    the critic's check, against the store."""
+    if not isinstance(builds_on, list) or not builds_on:
+        return ["builds_on must be a non-empty list of note ids"]
+    if len(builds_on) > MAX_BUILDS_ON:
+        return [f"builds_on names over {MAX_BUILDS_ON} notes"]
+    bad = [b for b in builds_on
+           if not isinstance(b, str) or not BUILDS_ON_RE.fullmatch(b)]
+    if bad:
+        return [f"builds_on ids must look like mem_<16 hex>: {bad[:3]}"]
+    if len(set(builds_on)) != len(builds_on):
+        return ["builds_on names a note twice"]
+    return []
 
 
 def _validate_forecast_fields(finding: dict) -> list[str]:

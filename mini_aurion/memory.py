@@ -292,6 +292,22 @@ class Memory:
         if verifier == entry["author"]:
             raise MemoryError("SELF_VERIFY",
                               "author cannot verify its own entry")
+        # A note built on other notes is only as good as they are: a
+        # tainted entry never verifies, and every parent must be
+        # verified now, not merely when the child was written.
+        if entry["status"] == "derived-unverified":
+            raise MemoryError("TAINTED",
+                              "entry derives from an expired, disputed or"
+                              " unverified ancestor")
+        for parent in entry["derived_from"]:
+            row = self.db.execute(
+                "SELECT status FROM entries WHERE id=?",
+                (parent,)).fetchone()
+            if row is None or row[0] != "verified":
+                raise MemoryError(
+                    "UNVERIFIED_PARENT",
+                    f"parent {parent!r} is"
+                    f" {row[0] if row else 'missing'}, not verified")
         stale = []
         for source in entry["sources"]:
             reason = self._resolve(source, entry.get("task_id", ""))
@@ -301,6 +317,7 @@ class Memory:
             self.db.execute(
                 "UPDATE entries SET status='disputed', reason=? WHERE id=?",
                 ("stale evidence at verify: " + "; ".join(stale), entry_id))
+            self._taint_dependents({entry_id}, "ancestor disputed")
             self.db.commit()
             raise MemoryError("STALE_EVIDENCE", "; ".join(stale))
         hashes = {}
@@ -327,26 +344,21 @@ class Memory:
 
     @_locked
     def dispute(self, entry_id: str, by: str, reason: str) -> dict:
+        """Quarantine an entry and taint everything built on it: a
+        disputed parent propagates exactly as an expired one does."""
         self.get(entry_id)
         self.db.execute(
             "UPDATE entries SET status='disputed', reason=? WHERE id=?",
             (f"disputed by {by}: {reason}", entry_id))
+        self._taint_dependents({entry_id}, "ancestor disputed")
         self.db.commit()
         return self.get(entry_id)
 
-    @_locked
-    def expire_sweep(self, now: float | None = None) -> dict:
-        """Expire stale entries; flag their dependents. Returns counts."""
-        now = time.time() if now is None else now
-        rows = self.db.execute(
-            "SELECT id FROM entries WHERE status='unverified'"
-            " AND expires_at <= ?", (now,)).fetchall()
-        expired = [r[0] for r in rows]
-        for entry_id in expired:
-            self.db.execute("UPDATE entries SET status='expired' WHERE id=?",
-                            (entry_id,))
+    def _taint_dependents(self, roots: set, why: str) -> int:
+        """Flag every live descendant of roots derived-unverified,
+        transitively. Caller holds the lock and commits."""
         flagged = 0
-        tainted = set(expired)
+        tainted = set(roots)
         while tainted:
             batch = list(tainted)
             tainted = set()
@@ -359,10 +371,24 @@ class Memory:
                 if any(p in batch for p in parents):
                     self.db.execute(
                         "UPDATE entries SET status='derived-unverified',"
-                        " reason=reason || ' | ancestor expired' WHERE id=?",
-                        (entry_id,))
+                        " reason=reason || ? WHERE id=?",
+                        (f" | {why}", entry_id))
                     flagged += 1
                     tainted.add(entry_id)
+        return flagged
+
+    @_locked
+    def expire_sweep(self, now: float | None = None) -> dict:
+        """Expire stale entries; flag their dependents. Returns counts."""
+        now = time.time() if now is None else now
+        rows = self.db.execute(
+            "SELECT id FROM entries WHERE status='unverified'"
+            " AND expires_at <= ?", (now,)).fetchall()
+        expired = [r[0] for r in rows]
+        for entry_id in expired:
+            self.db.execute("UPDATE entries SET status='expired' WHERE id=?",
+                            (entry_id,))
+        flagged = self._taint_dependents(set(expired), "ancestor expired")
         self.db.commit()
         return {"expired": len(expired), "flagged": flagged}
 
@@ -385,6 +411,7 @@ class Memory:
                     "UPDATE entries SET status='disputed',"
                     " reason='cited file changed after verification'"
                     " WHERE id=?", (entry_id,))
+                self._taint_dependents({entry_id}, "ancestor disputed")
                 self.db.commit()
                 continue
             if entry["status"] == "verified" or (
