@@ -38,6 +38,33 @@ def _locked(method):
     return wrapper
 
 
+def call_estimate(model, floor_nano: int, messages: list,
+                  system: str | None = None) -> int:
+    """Worst case for one model call, sized from what the call sends.
+
+    floor_nano is the builder's estimate (usually sized from the brief
+    alone); 0 still means the builder asserts the model is free, so
+    metering stays off. Otherwise the reservation is the larger of the
+    floor and the model's worst case over the actual messages, so a
+    call carrying a whole page (B4 readers) or many notes cannot settle
+    past a cap it reserved under."""
+    if floor_nano <= 0:
+        return floor_nano
+    sizer = getattr(model, "worst_case_nano", None)
+    if sizer is None:
+        return floor_nano
+    sized = list(messages)
+    if system:
+        sized = [{"role": "system", "text": system}] + sized
+    try:
+        actual = sizer(sized)
+    except (TypeError, ValueError):
+        return floor_nano
+    if not isinstance(actual, int):
+        return floor_nano
+    return max(floor_nano, actual)
+
+
 def _today() -> str:
     return time.strftime("%Y-%m-%d", time.gmtime())
 

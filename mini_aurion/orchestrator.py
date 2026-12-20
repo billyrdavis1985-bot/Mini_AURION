@@ -16,7 +16,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import nullcontext
 
 from .contract import TaskContract, contract_hash, render_for_planner
-from .ledger import LedgerError
+from .ledger import LedgerError, call_estimate
 from .memory import MemoryError
 from .messages import AgentMessage
 from .receipts import ReceiptError
@@ -122,7 +122,8 @@ class Orchestrator:
         if self.model_estimate_nano > 0:
             try:
                 reservation = self.ledger.reserve(
-                    task_id, self.model_estimate_nano,
+                    task_id, call_estimate(model, self.model_estimate_nano,
+                                           messages, system),
                     provider=getattr(model, "provider", ""),
                     model=getattr(model, "model", ""))
             except LedgerError as exc:
