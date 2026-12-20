@@ -92,6 +92,37 @@ EXPERIMENTS F16. A retry is a new candidate (note sources passed
 into the call, raw reply receipted) and a new gate run.
 Outputs and receipts are local under `eval/synthgate/`.
 
+## Retry candidate (PR 4): notes carry their citations
+
+The F16 cause is confirmed in code: `_synthesize_notes` sent each
+note as `[mem_...] text` only, though the prompt asked the model to
+copy evidence it never saw. A second gap would have hit B4: URL
+evidence needs a `snapshot` hash to resolve, and the v1 shape had
+no snapshot field.
+
+Candidate `m0.mini-aurion-synth.v2`:
+
+- Each note message is `[mem_...] text` plus a `citations:` line,
+  the JSON list of the sources the note was verified on (kind, ref,
+  quote, and snapshot for URLs). The analyst seat already sees notes
+  this way (`multipage.render_note`).
+- The synth system prompt and `SYNTH_FORMAT` tell the model to copy
+  citation objects exactly from those lines, snapshot included for
+  URLs.
+- Every synthesis reply is receipted (`synthesis_reply`: prompt
+  version, text up to 2000 chars, its length, evidence), so a gate
+  run shows what the model sent.
+- The code gates are unchanged: out-of-set note ids, critic failure,
+  and pointers no finding cited still force the fallback.
+
+Fixture proofs ($0): a seat that knows only its input now cites a
+note's URL evidence and synthesizes a B4 brief; the same test fails
+on v1 input. The retry gate is section 7 again, operator at the PC,
+same checks and frozen tree as PR 3: candidate is this commit,
+incumbent is main before it. Plan B if v2 still refuses: the model
+cites notes by id only and code assembles evidence from those
+notes' sources (changes what the gate measures, so its own proposal).
+
 ## Demo (closes the milestone)
 
 Adopted: a B3 serial+parallel pair whose briefs
