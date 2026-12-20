@@ -21,6 +21,11 @@ from .tools import NeedsApproval, ToolDenied, ToolFailed
 # 6173-byte file (measured live); 12000 covers whole source files while
 # still bounding context. Truncation is always marked, never silent.
 MAX_TOOL_CHARS = 12000
+# B4 readers carry one whole fetched page: the fetcher caps extracted
+# text at fetcher.MAX_TEXT_CHARS (48k), and the tool result is that text
+# plus its envelope (snapshot hash, URL, status). Only the multi-page
+# runner passes this; every other path keeps MAX_TOOL_CHARS.
+READER_MAX_TOOL_CHARS = 50_000
 
 
 class Specialist:
@@ -28,7 +33,8 @@ class Specialist:
                  max_model_calls: int = 6, max_tool_calls: int = 8,
                  model_estimate_nano: int,
                  investigator_prompt: str | None = None,
-                 approval_timeout_seconds: float = 600.0):
+                 approval_timeout_seconds: float = 600.0,
+                 max_tool_chars: int = MAX_TOOL_CHARS):
         """model_estimate_nano is required: 0 asserts the builder knows the
         model is free. Metering is never silently off. Budgets fit
         list-then-read exploration (measured live: 4 tools starve it)."""
@@ -42,6 +48,11 @@ class Specialist:
         self.model_estimate_nano = model_estimate_nano
         self.investigator_prompt = investigator_prompt
         self.approval_timeout_seconds = approval_timeout_seconds
+        # Per-result cap. B4 readers carry one whole page (the fetcher
+        # already capped its text); every other path keeps the default.
+        if not isinstance(max_tool_chars, int) or max_tool_chars < 1:
+            raise ValueError("max_tool_chars must be a positive int")
+        self.max_tool_chars = max_tool_chars
 
     def investigate(self, task_id: str, brief: str) -> AgentMessage:
         self.tools.clear_cache()
@@ -179,9 +190,10 @@ class Specialist:
                     continue
                 cost_nano += out["cost_nano"]
                 full = str(out["result"])
-                if len(full) > MAX_TOOL_CHARS:
-                    text = (full[:MAX_TOOL_CHARS] +
-                            f"\n[truncated: showing {MAX_TOOL_CHARS} of"
+                cap = self.max_tool_chars
+                if len(full) > cap:
+                    text = (full[:cap] +
+                            f"\n[truncated: showing {cap} of"
                             f" {len(full)} chars]")
                 else:
                     text = full

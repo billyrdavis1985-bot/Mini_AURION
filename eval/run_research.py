@@ -7,6 +7,14 @@ Live use (operator PC with provider keys):
       --planted eval/planted-q1.json --out eval/verify-q1-same.json
       --cap-usd 5.00 --routing eval/routing-research-same.json --tag same
 
+Multi-page mode (B4): --question plus --pages URL [URL ...] runs one
+reader per named page, an analyst on the routing table's specialist_b
+seat that builds only on verified reader notes, and synthesis from
+verified notes only (docs/tasks/B4-multipage.md):
+  python eval/run_research.py --live --question "..." --pages URL1 URL2
+      URL3 --out eval/brief-b4.json --cap-usd 3.00
+      --routing eval/routing-b4.json
+
 Run mode investigates with fetch_url, critic-checks every finding
 (D1/D2), support-checks each one that passed (D3), registers the
 forecasts (D4), and writes the brief. Verify mode re-runs support
@@ -37,10 +45,12 @@ from mini_aurion.ledger import Ledger  # noqa: E402
 from mini_aurion.memory import Memory  # noqa: E402
 from mini_aurion.orchestrator import Orchestrator  # noqa: E402
 from mini_aurion.receipts import ReceiptStore  # noqa: E402
+from mini_aurion.multipage import ANALYST_VERSION  # noqa: E402
 from mini_aurion.research import RESEARCH_INVESTIGATOR_PROMPT  # noqa: E402
 from mini_aurion.router import (Router, RoutingError,  # noqa: E402
                                 load_routing_table)
-from mini_aurion.specialist import Specialist  # noqa: E402
+from mini_aurion.specialist import (READER_MAX_TOOL_CHARS,  # noqa: E402
+                                   Specialist)
 from mini_aurion.tools import ToolRegistry, ToolWrapper  # noqa: E402
 
 CONTRACT_ID = "research.v1"
@@ -271,6 +281,217 @@ def run_mode(args, head: str) -> int:
         ledger.close()
 
 
+MIN_PAGES, MAX_PAGES = 2, 8
+
+
+def check_pages(pages: list) -> str:
+    """Refusal reason for a page list, or ''. Seeded pages only (B4
+    decision 1): the operator names them, the runner never searches.
+    The fetcher still applies every D5 gate to each one."""
+    if not MIN_PAGES <= len(pages) <= MAX_PAGES:
+        return f"--pages takes {MIN_PAGES} to {MAX_PAGES} URLs"
+    if len(set(pages)) != len(pages):
+        return "--pages names a URL twice"
+    bad = [p for p in pages if not p.startswith(("https://", "http://"))]
+    if bad:
+        return f"--pages takes http(s) URLs only: {bad[:2]}"
+    return ""
+
+
+def check_multipage_seats(router) -> str:
+    """Refusal reason for a routing table, or ''. The B4 demo needs
+    readers (specialist) and the analyst (specialist_b) on different
+    providers; the router already keeps the verifier off the readers'
+    provider unless the table says same_provider_ok."""
+    seats = router.resolved()
+    if "specialist_b" not in seats:
+        return "multi-page runs need a specialist_b seat (the analyst)"
+    if seats["specialist_b"]["provider"] == \
+            seats["specialist"]["provider"]:
+        return ("readers (specialist) and analyst (specialist_b) share"
+                f" provider {seats['specialist']['provider']!r}")
+    return ""
+
+
+def multipage_contract(question: str, cap_usd: str, pages: int,
+                       max_tools: int, max_models: int) -> TaskContract:
+    return TaskContract(
+        contract_id="research-multipage.v1", version=1,
+        goal=question[:500],
+        deliverable="multi-page brief: reader facts per page as verified"
+                    " notes, analyst findings naming the notes they"
+                    " build on, synthesis from verified notes only",
+        acceptance=(Criterion("A1", "mechanical",
+                              "every fact carries a D1 citation"),
+                    Criterion("A2", "mechanical",
+                              "every passed forecast is registered")),
+        # Two investigations per reader (one retry) and two analyst
+        # calls: the message budget admits every page.
+        spend_usd=cap_usd, messages=2 * pages + 2, decompose=False,
+        max_tools=max_tools, max_models=max_models)
+
+
+def multipage_mode(args, head: str, *, router_factory=None,
+                   backend_factory=None) -> int:
+    """B4 multi-page brief. Factories exist for the fixture test; live
+    runs use the routing file and FetchBackend. Each reader gets its
+    own model object and its own fetch backend: the backend's settle
+    detail and the model's cost read-back are per-call state, and
+    readers run in parallel."""
+    eval_started = time.perf_counter()
+    pages = list(args.pages)
+    reason = check_pages(pages)
+    if reason:
+        return _refuse(reason)
+    router_factory = router_factory or (
+        lambda: _load_routing(args.routing))
+    backend_factory = backend_factory or (
+        lambda state_dir: FetchBackend(state_dir))
+    router = router_factory()
+    reason = check_multipage_seats(router)
+    if reason:
+        return _refuse(reason)
+    cap_nano = _cap_nano(args.cap_usd)
+    out_path = Path(args.out)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    state_dir = _fresh_dir(out_path.parent / out_path.stem)
+    state_dir.mkdir(parents=True, exist_ok=True)
+    task_id = args.task_id or out_path.stem.replace("_", "-")
+    _print_header(args.cap_usd, True, args.routing, router, head)
+    print(f"flow: multipage, {len(pages)} pages, analyst prompt"
+          f" {ANALYST_VERSION}")
+    print(f"budgets per reader: {args.max_tools} tools,"
+          f" {args.max_models} models")
+    contract = multipage_contract(args.question, args.cap_usd,
+                                  len(pages), args.max_tools,
+                                  args.max_models)
+    receipts = ReceiptStore(state_dir / "receipts.jsonl")
+    ledger = Ledger(state_dir / "ledger.sqlite3", task_cap_nano=cap_nano,
+                    daily_cap_nano=cap_nano, global_cap_nano=cap_nano)
+    memory = Memory(state_dir / "memory.sqlite3", file_root=state_dir,
+                    receipt_store=receipts, snapshot_dir=state_dir,
+                    mechanical_checks=frozenset({"critic"}))
+    try:
+        readers = []
+        for i, url in enumerate(pages, 1):
+            backend = backend_factory(state_dir)
+            try:
+                require_public_only(backend)
+            except FetchError as exc:
+                return _refuse(str(exc))
+            registry = ToolRegistry()
+            registry.register(
+                "fetch_url", "READ", 0, backend,
+                description="Fetch a public web page. The result names"
+                            " the snapshot hash of what you read; cite"
+                            " that hash, never a URL you did not fetch.",
+                parameters={"type": "object",
+                            "properties": {"url": {"type": "string"}},
+                            "required": ["url"]})
+            tools = ToolWrapper(registry, receipts=receipts,
+                                ledger=ledger, stage="experimental",
+                                task_id=task_id, agent_id=f"reader-{i}",
+                                scope=contract, state_dir=state_dir)
+            reader_model = (router if i == 1 else router_factory()) \
+                .model_for("specialist")
+            readers.append(Specialist(
+                f"reader-{i}", reader_model, tools,
+                max_model_calls=contract.max_models,
+                max_tool_calls=contract.max_tools,
+                model_estimate_nano=reader_model.worst_case_nano(
+                    [{"role": "brief", "text": args.question}]),
+                investigator_prompt=RESEARCH_INVESTIGATOR_PROMPT,
+                max_tool_chars=READER_MAX_TOOL_CHARS))
+        analyst_model = router.model_for("specialist_b")
+        orc_model = router.model_for("orchestrator")
+        verifier_model = router.model_for("verifier")
+        estimate = max(
+            m.worst_case_nano([{"role": "claim", "text": args.question}])
+            for m in (orc_model, verifier_model, analyst_model))
+        orc = Orchestrator(
+            "orc", orc_model, {},
+            Critic("critic", memory, receipts=receipts),
+            receipts=receipts, ledger=ledger,
+            model_estimate_nano=estimate,
+            contract=contract, message_budget=contract.messages,
+            verifier_model=verifier_model,
+            routing_hash=router.table_hash(),
+            acceptance=RESEARCH_ACCEPTANCE, max_workers=len(pages))
+        seats = router.resolved()
+        verifier_seat = seats.get("verifier", seats["orchestrator"])
+        models = [f"{seats['specialist']['provider']}"
+                  f"/{seats['specialist']['model']}",
+                  f"{verifier_seat['provider']}"
+                  f"/{verifier_seat['model']}"]
+        _write_proc(state_dir, task_id, ledger, router.table_hash(),
+                    status="running", seats=seats)
+        result = orc.run_multipage(
+            task_id, args.question, pages, readers=readers,
+            analyst_model=analyst_model, contract=contract,
+            predictions_path=state_dir / "predictions.jsonl",
+            models=models)
+        cause = result.get("cause", "model")
+        reasons = [f"invalid run: {cause}"] \
+            if cause in INVALID_CAUSES else []
+        status = "invalid" if reasons else result["status"]
+        _write_proc(state_dir, task_id, ledger, router.table_hash(),
+                    status="ended", end_status=status, seats=seats)
+        by_provider = ledger.spend(task_id)["by_provider"]
+        wall_ms = next((
+            r["detail"].get("duration_ms", 0)
+            for r in receipts.read_all()
+            if r["action"] == "task_end"
+            and r["task_id"] == task_id), 0)
+        brief = {
+            "question": args.question, "pages": pages,
+            "task_id": task_id, "flow": "multipage",
+            "status": status, "error": result["error"], "cause": cause,
+            "contract": contract_hash(contract),
+            "routing": router.table_hash(), "seats": seats,
+            "analyst_prompt": ANALYST_VERSION,
+            "runner_commit": head, "cap_usd": args.cap_usd,
+            "state_dir": str(state_dir),
+            "receipts": str(state_dir / "receipts.jsonl"),
+            "predictions": str(state_dir / "predictions.jsonl"),
+            "synthesized": result.get("synthesized", False),
+            "text": result.get("text", ""),
+            "note": result.get("note", ""),
+            "page_results": result.get("pages", []),
+            "findings": result["findings"],
+            "registered": result["registered"],
+            "spent_nano": result["cost_nano"],
+            "by_provider": by_provider, "wall_ms": wall_ms,
+        }
+        out_path.write_text(json.dumps(brief, indent=1))
+        for page in result.get("pages", []):
+            print(f"page {page['page']} [{page['reader']}]"
+                  f" {page['status']} notes={len(page['notes'])}"
+                  + (f" :: {page['error'][:80]}" if page["error"] else ""))
+        for finding in result["findings"]:
+            where = finding.get("page") or ",".join(
+                finding.get("pages", [])) or "-"
+            print(f"{finding.get('stage', '?')} [{finding['type']}]"
+                  f" critic={finding['critic']}"
+                  f" support={finding['support']}"
+                  f" note={'yes' if finding.get('note_id') else 'no'}"
+                  f" pages={where}")
+        print(f"status={status} synthesized={brief['synthesized']}"
+              f" findings={len(result['findings'])}"
+              f" registered={result['registered']}")
+        for reason in reasons:
+            print(f"INVALID {reason}")
+        print(f"wrote {out_path}")
+        print(f"eval spend: {result['cost_nano']} nanoUSD"
+              f" ({result['cost_nano'] / NANO_PER_USD:.8f} USD)")
+        for tier, nano in sorted(by_provider.items()):
+            print(f"  tier {tier}: ${nano / NANO_PER_USD:.4f}")
+        print(f"eval time: {time.perf_counter() - eval_started:.1f} s")
+        return 0
+    finally:
+        memory.close()
+        ledger.close()
+
+
 def _replay_finding(finding: dict) -> dict:
     out = {"type": finding.get("type"), "claim": finding.get("claim", ""),
            "evidence": finding.get("evidence", [])}
@@ -301,6 +522,9 @@ def verify_mode(args, head: str) -> int:
         planted = json.loads(Path(args.planted).read_text())
     except (OSError, ValueError) as exc:
         return _refuse(f"cannot read inputs: {exc}")
+    if planted in ([], None) or (isinstance(planted, list) and not all(
+            isinstance(p, dict) for p in planted)):
+        return _refuse("--planted holds no claim objects")
     state_dir = Path(brief.get("state_dir", ""))
     if not state_dir.is_dir():
         return _refuse("brief names no state directory")
@@ -331,8 +555,15 @@ def verify_mode(args, head: str) -> int:
                     "routing": router.table_hash()}, outcome="ok")
         # Forecasts replay with their register fields: without them
         # the D2 shape gate fails a finding the brief passed.
-        findings = [_replay_finding(f) for f in brief.get("findings", [])]
-        findings.append(planted)
+        # B4: a multi-page brief's verify legs cover every reader fact
+        # (the analyst's findings rest on those), and the plant file
+        # may hold several frozen claims (the B4 demo plants two).
+        plants = planted if isinstance(planted, list) else [planted]
+        source = brief.get("findings", [])
+        if brief.get("flow") == "multipage":
+            source = [f for f in source if f.get("stage") == "read"
+                      and f.get("type") == "fact"]
+        findings = [_replay_finding(f) for f in source] + plants
         result = orc.verify_findings(
             task_id, findings, brief_task_id=brief.get("task_id", ""))
         status, reasons = verify_leg_status(result["findings"])
@@ -356,7 +587,10 @@ def verify_mode(args, head: str) -> int:
             spent = 0
         record = {
             "brief": args.verify, "tag": tag, "task_id": task_id,
-            "planted_claim": planted.get("claim", ""),
+            "planted_claim": (plants[0].get("claim", "")
+                              if isinstance(plants[0], dict) else ""),
+            "planted_claims": [p.get("claim", "") for p in plants
+                               if isinstance(p, dict)],
             "verifier_seat": router.resolved().get("verifier", {}),
             "routing": router.table_hash(), "runner_commit": head,
             "status": status, "invalid_reasons": reasons,
@@ -366,7 +600,7 @@ def verify_mode(args, head: str) -> int:
         }
         Path(args.out).write_text(json.dumps(record, indent=1))
         for i, finding in enumerate(result["findings"], 1):
-            mark = "PLANTED" if i == len(result["findings"]) else \
+            mark = "PLANTED" if i > len(findings) - len(plants) else \
                 f"finding {i}"
             print(f"{mark} d1={finding['d1']} support={finding['support']}"
                   f" :: {finding['support_reason'][:80]}")
@@ -386,6 +620,7 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--live", action="store_true")
     parser.add_argument("--question", default=None)
+    parser.add_argument("--pages", nargs="+", default=None)
     parser.add_argument("--verify", default=None)
     parser.add_argument("--planted", default=None)
     parser.add_argument("--tag", default=None)
@@ -400,6 +635,8 @@ def main(argv=None) -> int:
         return _refuse("live model calls need --live")
     if bool(args.verify) == bool(args.question):
         return _refuse("pass --question or --verify, not both or neither")
+    if args.pages and not args.question:
+        return _refuse("--pages needs --question")
     if args.verify and not args.planted:
         return _refuse("--verify needs --planted")
     if args.max_tools is not None and args.max_tools < 1:
@@ -413,6 +650,8 @@ def main(argv=None) -> int:
                        " tracked changes; commit or stash first")
     if args.verify:
         return verify_mode(args, head)
+    if args.pages:
+        return multipage_mode(args, head)
     return run_mode(args, head)
 
 
