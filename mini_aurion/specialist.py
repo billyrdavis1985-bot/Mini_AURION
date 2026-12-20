@@ -13,7 +13,7 @@ import time
 from contextlib import nullcontext
 
 from .fixture import ESCALATE_TEXT
-from .ledger import LedgerError
+from .ledger import LedgerError, call_estimate
 from .messages import AgentMessage
 from .tools import NeedsApproval, ToolDenied, ToolFailed
 
@@ -64,7 +64,9 @@ class Specialist:
             if self.model_estimate_nano > 0:
                 try:
                     reservation = self.tools.ledger.reserve(
-                        task_id, self.model_estimate_nano,
+                        task_id, call_estimate(
+                            self.model, self.model_estimate_nano,
+                            messages, self.investigator_prompt),
                         provider=getattr(self.model, "provider", ""),
                         model=getattr(self.model, "model", ""))
                 except LedgerError as exc:

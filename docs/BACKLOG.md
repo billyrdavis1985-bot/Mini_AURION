@@ -10,8 +10,7 @@ milestone needs it (VISION.md rule 4).
 | Dead-man's switch: heartbeat-on-serve + `--check` landed (M7 PR4); check-from-elsewhere for full coverage still open | M7 PR4 + OPERATIONS section 4 | operations future |
 | Receipt store: code-level WRITE confinement landed (STORE_PROTECTED denials, all runners pass their state dir); OS-level separation (broker UID/service) still open | M7 PR2 + OPERATIONS section 5 | broker future |
 | Planner decomposition: retested in B3 on a two-part code question (recorded legs split correctly; one 3-way split in variance, F14). Research decomposition by page not yet tried | EXPERIMENTS F2, F14 | B4 |
-| Per-call spend reservation sized from the brief, not the actual messages. Matters more since F8: the verifier seat is most of the cost, and B2's fetched pages make contexts long. | PR #18 note; B1 review | B4 (per-page readers carry whole pages; multi-page contexts are the long ones) |
-| A separate `verifier` seat reserves at the orchestrator's estimate in the code-QA path; a pricier verifier would be under-reserved. The research runner already sizes from the verifier model, and `routing-research-cross.json` (the first table with a verifier seat) uses a cheaper verifier, so it is harmless today. | B1 review (#54); B2 | before any table with a verifier pricier than its orchestrator |
+| Multi-page tasks do not resume: `resume_task` refuses them ("multi-page tasks do not resume yet"), so a killed or crashed B4 run restarts from scratch and re-spends its reads. Checkpoints exist at each stage boundary; replaying them is the missing piece. | B4 PR3 (`orchestrator.resume_task`) | before multi-page runs long enough to be worth resuming |
 | Model prices unverified against a real invoice, for every paid provider | muse.py; B1 | operator: compare one invoice per provider against the ledger |
 | A local tool-capable model strong enough to investigate (llama3.1:8b connects but cannot answer exactly; gemma3:12b and mistral-nemo reject tools) | EXPERIMENTS F11 | operator decision, hardware-dependent |
 | Debug request dump (`MINI_AURION_DEBUG_BODY`) writes prompt contents with default file permissions | B1 review (#60) | when next touched |
@@ -25,6 +24,8 @@ milestone needs it (VISION.md rule 4).
 
 | Item | Closed by |
 | --- | --- |
+| Per-call spend reservation sized from the brief, not the actual messages (B4 readers carry whole pages, and parallel readers could overshoot the task cap) | `ledger.call_estimate`: every specialist and orchestrator call reserves the larger of the builder's estimate and the called model's worst case over the messages it actually sends (`tests/test_call_estimate.py`) |
+| A separate `verifier` seat reserved at the orchestrator's estimate in the code-QA path | Same fix: the sized worst case uses the called seat's own prices, so a pricier verifier reserves its own cost |
 | Shared notes filed without `derived_from`, so taint propagation never fired | B4 PR2 (`builds_on` checked by the critic; `file_note(derived_from=)`; dispute and stale-at-verify taint descendants; a tainted or unverified-parent entry never verifies) |
 | `fetch_url` had no total deadline (slow drip held a fetch for minutes) | B4 PR1 (`DEFAULT_DEADLINE_SECONDS`, whole fetch incl. hops; `FETCH_DEADLINE`) |
 | `fetch_url` raw cap 256 KB refused most modern pages | B4 PR1 (raw cap 2 MB; extracted text capped at `MAX_TEXT_CHARS` with a marker stored in the snapshot) |

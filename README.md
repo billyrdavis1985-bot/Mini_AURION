@@ -77,6 +77,16 @@ cannot be reserved without them.
 python eval/smoke_tiers.py --live --tree <frozen-tree> --out <outside-tree>/tiers.json \
     --routing eval/routing-b1.json
 
+# Multi-page research (B4): one reader per page (2 to 8 public http(s)
+# URLs), an analyst on specialist_b, synthesis from verified notes only.
+# routing-b4.json needs both the DeepSeek and the Meta key set.
+python eval/run_research.py --live --question "<question>" \
+    --pages <url1> <url2> <url3> --out <state-dir>/brief-b4.json \
+    --cap-usd 3.00 --routing eval/routing-b4.json \
+    [--max-tools 12] [--max-models 8]   # per reader
+# A multi-page task cannot be resumed after a kill or crash yet:
+# rerun it from the start (resume_task refuses it).
+
 # Watch runs, kill one, edit caps, answer approvals (loopback only)
 python -m mini_aurion.monitor --root <state-dir> --port 8787
 ```
