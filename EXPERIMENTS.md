@@ -385,3 +385,41 @@ kept (OPERATIONS section 7).
   sources (kind, ref, quote) into the synthesis call,
   plus a receipt of the raw synthesis reply, then a new
   gate run (section 7: no edits mid-gate).
+
+## F17. Give synthesis the citations and it cites them
+
+- **Tried:** the synth-JSON section-7 gate again, candidate
+  `m0.mini-aurion-synth.v2` (#116: each note is sent with its
+  `citations:` line, the prompt asks for exact copies, every
+  reply receipted as `synthesis_reply`). Candidate: main
+  `ffe5bac`. Incumbent: `2e9eee6` (main just before #116, a
+  local worktree). Frozen tree `c55a621`, routing
+  `eval/routing-b3.json`, all seats meta/muse-spark-1.1. Same
+  checks as F16.
+- **Result:** gate passed; v2 is adopted. B3 legs synthesized
+  serial 4/5, parallel 5/5 (needed 4/5 each): all 9 legs that
+  had an accepted finding synthesized, with no fallback. The
+  one miss (s1) never reached synthesis: both specialists
+  escalated on tool budget. Every `synthesis_reply` carried
+  file:line evidence with quotes (3 to 12 items) and passed the
+  critic. Code-QA: candidate 19/25, incumbent 15/25 (unknown
+  5/5, race-lock 4/0, settle 5/5, tier 0/0, newsletter 5/5), so
+  no case dropped.
+- **Cost:** $2.56 (B3 serial $0.34, parallel $0.44, code-QA
+  $0.85 candidate, $0.94 incumbent).
+- **race-lock recovered:** 0/5 on the incumbent again, 4/5 on
+  v2. The incumbent's misses read "claim lacks 'BEGIN
+  IMMEDIATE'", the term its truncated fallback lost. The
+  regression row from F16 looks like a fallback artifact, not a
+  code change, but that is inferred from this pair, not proven.
+- **What is still short:** only 3 of 10 legs were `complete`
+  (s3, s4, p5). s2, p2 and p3 synthesized from two accepted
+  findings, then failed acceptance A1: the brief dropped
+  `UNKNOWN_TOOL` (and in p2 also `BEGIN IMMEDIATE`), though the
+  notes held both. Synthesis now cites correctly but sometimes
+  compresses away required terms. Three legs (s1, s5, p4) lost
+  a part to "tool budget exhausted", and qa-tier-summary still
+  escalates 5/5 on both sides.
+- **Lesson (agents):** F16's lesson held. The shape was never
+  the problem; the input was. A receipt of the raw reply made
+  this run readable in minutes.

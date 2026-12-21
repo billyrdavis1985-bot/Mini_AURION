@@ -18,13 +18,15 @@ milestone needs it (VISION.md rule 4).
 | Stronger G2: reader shows only files tracked at the frozen commit | PR #20 | when eval trees are reused |
 | Pid reuse phase 1 landed (M7 PR4: `kill_task` refuses when receipts show `task_end`); phase 2 (record process start time, check before signalling) still open | #72 backlog note + M7 PR4 | when next touched |
 | Model cost rides on shared mutable state (`last_cost_nano` read after `complete()`, wrapper `last_*` reads after `backend.call`). Parallel sharing is correct today only via the pair-locks; return cost in the reply dict so spend attribution cannot depend on locking discipline. | B3 PR2 | when the model protocol is next touched |
-| The synthesis call never sees the JSON reply shape (it lives only in the specialists' system prompt), so live syntheses arrive as prose, fail NO_EVIDENCE, and fall back; every recorded B3 leg fell back. Instruct the shape in SYNTH_FORMAT or a synth system prompt. Prompt change: needs the section 7 gate, and re-baselines code-QA. | B3 demo (F14) | §7 gate refused 2026-12-19 (EXPERIMENTS F16): 0/10 B3 legs synthesized, code-QA 15/25 on both prompts. Cause confirmed: synthesis saw note text but no citations. Synth v2 (PR 4: notes carry citations incl. URL snapshot, reply receipted) awaits a §7 re-gate. Prerequisite for B4 |
-| code-QA fell from 17/25 (`8dadf72`) to 15/25 (`15e0b36`) on both synth prompts; qa-race-lock 0/5, its fallback brief reads only `Ledger.reserve` | synth-JSON gate (F16) | before the next code-QA comparison |
+| Synthesis drops required terms: s2, p2, p3 synthesized from two accepted findings but failed A1 (brief lacked `UNKNOWN_TOOL`, p2 also `BEGIN IMMEDIATE`, both in the notes). Candidate: tell synthesis to keep identifiers and quoted terms from each note word for word. Prompt change: §7 gate. | synth v2 gate (F17) | before the B4 demo |
+| "tool budget exhausted" escalations lose a part (B3 s1 both parts, s5 and p4 one part); qa-tier-summary escalates 5/5 | synth v2 gate (F17) | when next touched |
 
 ## Closed
 
 | Item | Closed by |
 | --- | --- |
+| Synthesis never saw the reply shape or the notes' citations, so every live synthesis fell back NO_EVIDENCE (F14, F16) | Synth v2 (#116), §7 gate passed 2026-12-21: B3 synthesized serial 4/5, parallel 5/5; code-QA 19/25 vs 15/25 (EXPERIMENTS F17) |
+| code-QA fell 17/25 to 15/25, qa-race-lock 0/5 (F16) | Synth v2 gate: race-lock 4/5, code-QA 19/25 on v2; incumbent still 0/5, so likely a fallback artifact (F17) |
 | Per-call spend reservation sized from the brief, not the actual messages (B4 readers carry whole pages, and parallel readers could overshoot the task cap) | `ledger.call_estimate`: every specialist and orchestrator call reserves the larger of the builder's estimate and the called model's worst case over the messages it actually sends (`tests/test_call_estimate.py`) |
 | A separate `verifier` seat reserved at the orchestrator's estimate in the code-QA path | Same fix: the sized worst case uses the called seat's own prices, so a pricier verifier reserves its own cost |
 | Shared notes filed without `derived_from`, so taint propagation never fired | B4 PR2 (`builds_on` checked by the critic; `file_note(derived_from=)`; dispute and stale-at-verify taint descendants; a tainted or unverified-parent entry never verifies) |
