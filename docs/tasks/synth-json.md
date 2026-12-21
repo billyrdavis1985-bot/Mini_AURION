@@ -123,6 +123,26 @@ incumbent is main before it. Plan B if v2 still refuses: the model
 cites notes by id only and code assembles evidence from those
 notes' sources (changes what the gate measures, so its own proposal).
 
+## Gate result (PR 5, 2026-12-21): passed, v2 adopted
+
+Operator PC, candidate `ffe5bac` (synth v2, #116), incumbent
+`2e9eee6` (main before #116, local worktree). Tree `c55a621`,
+routing `eval/routing-b3.json` and the code-QA contract, all seats
+meta/muse-spark-1.1. Spend $2.56.
+
+| Check | Needed | Got |
+| --- | --- | --- |
+| B3 serial synthesized | 4 of 5 | 4 of 5 (s1 never reached synthesis) |
+| B3 parallel synthesized | 4 of 5 | 5 of 5 |
+| Code-QA candidate vs incumbent | beat or match | 19/25 vs 15/25, no case dropped |
+
+Every synthesis that ran passed the critic and was receipted with
+its evidence. Legs fully `complete`: s3, s4, p5 (these are the demo
+pair below). s2, p2, p3 synthesized but failed acceptance A1 on
+terms the brief dropped; that and the tool-budget escalations are
+new BACKLOG rows. Analysis in EXPERIMENTS F17; outputs and receipts
+are local under `eval/synthgate2/`. Code-QA baseline is now 19/25.
+
 ## Demo (closes the milestone)
 
 Adopted: a B3 serial+parallel pair whose briefs

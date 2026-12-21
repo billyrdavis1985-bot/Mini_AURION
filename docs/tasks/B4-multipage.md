@@ -64,7 +64,8 @@ measure").
 
 ## Prerequisites (VISION.md rule 6: these merge before B4 runs live)
 
-- **Synth-JSON PR3** (the live §7 gate, `docs/tasks/synth-json.md`). B4's
+- **Synth-JSON PR3** (the live §7 gate, `docs/tasks/synth-json.md`;
+  passed 2026-12-21 on the v2 retry, EXPERIMENTS F17). B4's
   synthesis must synthesize. If the gate refuses the prompt, B4 still
   runs; the Multi-agent row then stays Partial on that point and the
   transcript says so.
