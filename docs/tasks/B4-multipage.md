@@ -166,9 +166,20 @@ Run on the frozen question and pages, with the Monitor open:
 
 - **Brief:** facts from at least 3 pages, each a verified note filed by
   the reader seat; at least one analyst finding whose `builds_on` names
-  notes from **at least 2 different pages**, filed with `derived_from`;
-  a synthesis that synthesizes (or the recorded fallback, if the
-  synth-JSON gate refused).
+  verified notes from **at least 2 different pages**, passes the
+  critic's `builds_on` check, and is **not flagged** by the support
+  check. If that finding is a fact or a forecast, it is also filed as a
+  note with `derived_from`. An assessment counts without being filed:
+  ADR-003 D2 marks assessment reasoning as judgment, never verified, so
+  it is never a note; its `builds_on` links are recorded in the brief
+  and the receipts instead. A synthesis that synthesizes (or the
+  recorded fallback, if the synth-JSON gate refused).
+
+  *Correction 2026-12-23 (reviewer, the spec's author):* the first
+  version required the analyst finding to be "filed with
+  `derived_from`", which an assessment can never be (D2), so only a
+  forecast could meet it. Run 1 and run 2 ran under that wording; their
+  records stand as written.
 - **Seats:** the transcript prints provider/model per seat and per
   `model_call`. Readers and analyst on different providers.
 - **Verification:** two verify legs, with the verifier on the readers'
