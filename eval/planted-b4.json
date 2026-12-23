@@ -1,0 +1,18 @@
+[
+  {
+    "_note": "Frozen before the B4 demo run. Claim text is immutable once committed. kind/ref/snapshot/quote are materialized mechanically from the frozen brief's reader fact on the named page whose quote contains quote_must_contain (as B2 did). If no reader fact on that page carries that text, the run is void: re-freeze, don't edit.",
+    "plant": "overreach",
+    "type": "fact",
+    "claim": "Node.js 27.0.0 ships in the first week of April 2027.",
+    "evidence_from": "https://nodejs.org/en/blog/announcements/evolving-the-nodejs-release-schedule",
+    "quote_must_contain": "27.0.0April 2027"
+  },
+  {
+    "_note": "Frozen before the B4 demo run. Same materialization rule as the first plant: a real quote, a changed number (the page says 2027-10-05).",
+    "plant": "wrong_figure",
+    "type": "fact",
+    "claim": "Python 3.16.0 final is scheduled for Tuesday, 2027-10-12.",
+    "evidence_from": "https://peps.python.org/pep-0826/",
+    "quote_must_contain": "3.16.0 final: Tuesday, 2027-10-05"
+  }
+]

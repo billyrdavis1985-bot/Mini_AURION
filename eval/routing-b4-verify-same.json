@@ -1,7 +1,7 @@
 {
-  "specialist": {"provider": "deepseek", "model": "deepseek-chat"},
+  "specialist": {"provider": "deepseek", "model": "deepseek-flash"},
   "specialist_b": {"provider": "meta", "model": ""},
   "orchestrator": {"provider": "meta", "model": ""},
-  "verifier": {"provider": "deepseek", "model": "deepseek-chat"},
+  "verifier": {"provider": "deepseek", "model": "deepseek-flash"},
   "same_provider_ok": true
 }
