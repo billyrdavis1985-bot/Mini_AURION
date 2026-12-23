@@ -110,6 +110,11 @@ measure").
    April 2027."; wrong figure, the PEP 826 quote with "Python 3.16.0
    final is scheduled for Tuesday, 2027-10-12."
 
+   Run 1 (2026-12-23, `docs/demos/B4.md`) ended partial: the verifier
+   sees only claims and quotes, and readers quoted bare date lines.
+   Reader brief v2 and a plant re-freeze (any read-stage finding)
+   follow; question and pages unchanged.
+
 ## Prerequisites (VISION.md rule 6: these merge before B4 runs live)
 
 - **Synth-JSON PR3** (the live §7 gate, `docs/tasks/synth-json.md`;

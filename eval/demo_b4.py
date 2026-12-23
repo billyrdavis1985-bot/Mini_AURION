@@ -1,0 +1,231 @@
+"""B4 live demo driver (operator PC). Not part of the repo.
+
+Usage (from the operator's own PowerShell, keys set in that shell):
+  python eval/demo_b4.py --runner <clean worktree of main> --out <new dir> [--dry-only]
+
+Stages, each with its own cap (total $3.00), each writing its own files
+under --out so a later failure never loses an earlier stage:
+  0 dry   no-spend checks: runner clean, frozen files, routing tables
+          build with the real keys/prices, seat separation, pages,
+          public-only fetch, output dir writable, cap sum
+  1 brief multi-page brief          routing-b4.json            cap 1.50
+  2 plant materialize eval/planted-b4.json from the brief (no spend)
+  3 cross verify leg, verifier Meta    routing-b4.json         cap 0.40
+  4 same  verify leg, verifier DeepSeek routing-b4-verify-same  cap 0.40
+  5 base  single-investigator baseline routing-b4.json         cap 0.70
+A failed brief stops the run (nothing to verify); void plants skip the
+verify legs; later stages always run, each under its own cap.
+status.json records every stage's exit code and wall time.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+import time
+from decimal import Decimal
+from pathlib import Path
+
+QUESTION = ("Of Python 3.16.0, Node.js 27.0.0 and Django 6.2, which is"
+            " scheduled to ship first, and what is the probability each"
+            " ships in its scheduled month?")
+PAGES = [
+    "https://peps.python.org/pep-0826/",
+    "https://nodejs.org/en/blog/announcements/evolving-the-nodejs-release-schedule",
+    "https://docs.djangoproject.com/en/dev/releases/6.2/",
+]
+CAPS = {"brief": "1.50", "cross": "0.40", "same": "0.40", "base": "0.70"}
+TOTAL_CAP = Decimal("3.00")
+RUNNER_COMMIT_PREFIX = None  # any clean commit at or after 10e16a6
+
+
+def log(out: Path, line: str) -> None:
+    print(line, flush=True)
+    with (out / "demo-console.txt").open("a", encoding="utf-8") as fh:
+        fh.write(line + "\n")
+
+
+def record(out: Path, stage: str, code: int, secs: float) -> None:
+    path = out / "status.json"
+    data = json.loads(path.read_text()) if path.exists() else {}
+    data[stage] = {"exit": code, "seconds": round(secs, 1)}
+    path.write_text(json.dumps(data, indent=1))
+
+
+def dry(runner: Path, out: Path) -> list:
+    """Every startup check the paid stages make, with no model call."""
+    sys.path.insert(0, str(runner))
+    errors = []
+    from eval.grade_code_qa import repo_state
+    from eval.run_research import check_pages, check_multipage_seats
+    from mini_aurion.router import Router, RoutingError, load_routing_table
+    from mini_aurion.fetcher import FetchBackend, require_public_only, FetchError
+    head, dirty = repo_state(runner)
+    log(out, f"dry runner: {head} dirty={dirty}")
+    if head is None or dirty:
+        errors.append("runner tree unknown or dirty")
+    for name in ("routing-b4.json", "routing-b4-verify-same.json"):
+        try:
+            router = Router(load_routing_table(runner / "eval" / name))
+            for seat, who in sorted(router.resolved().items()):
+                log(out, f"dry {name} {seat}: {who['provider']}/{who['model']}")
+            if name == "routing-b4.json":
+                reason = check_multipage_seats(router)
+                if reason:
+                    errors.append(f"{name}: {reason}")
+                if router.model_for("verifier").provider == \
+                        router.model_for("specialist").provider:
+                    errors.append(f"{name}: cross leg verifier shares readers' provider")
+            else:
+                if router.model_for("verifier").provider != \
+                        router.model_for("specialist").provider:
+                    errors.append(f"{name}: same leg verifier is not on readers' provider")
+        except RoutingError as exc:
+            errors.append(f"{name}: {exc}")
+    reason = check_pages(PAGES)
+    if reason:
+        errors.append(f"pages: {reason}")
+    probe = out / "dry-probe"
+    probe.mkdir(exist_ok=True)
+    try:
+        require_public_only(FetchBackend(probe))
+    except FetchError as exc:
+        errors.append(f"fetch: {exc}")
+    plants = json.loads((runner / "eval" / "planted-b4.json").read_text())
+    if len(plants) != 2 or not all(p.get("quote_must_contain") for p in plants):
+        errors.append("planted-b4.json is not the two frozen plants")
+    for p in plants:
+        if p.get("evidence_from") not in PAGES:
+            errors.append(f"plant page not in --pages: {p.get('evidence_from')}")
+    total = sum(Decimal(c) for c in CAPS.values())
+    log(out, f"dry caps: {CAPS} total {total}")
+    if total > TOTAL_CAP:
+        errors.append(f"stage caps sum {total} > {TOTAL_CAP}")
+    for env in ("DEEPSEEK_API_KEY", "MODEL_API_KEY",
+                "MINI_AURION_DEEPSEEK_PRICE_IN", "MINI_AURION_DEEPSEEK_PRICE_OUT",
+                "MINI_AURION_PRICE_INPUT_USD_PER_M",
+                "MINI_AURION_PRICE_OUTPUT_USD_PER_M"):
+        if not os.environ.get(env):
+            errors.append(f"{env} not set")
+    return errors
+
+
+def run(runner: Path, out: Path, stage: str, args: list) -> int:
+    cmd = [sys.executable, str(runner / "eval" / "run_research.py"),
+           "--live"] + args
+    log(out, f"== stage {stage}: " + " ".join(cmd))
+    started = time.perf_counter()
+    with (out / f"{stage}-console.txt").open("w", encoding="utf-8") as fh:
+        proc = subprocess.Popen(cmd, cwd=str(runner), stdout=subprocess.PIPE,
+                                stderr=subprocess.STDOUT, text=True,
+                                encoding="utf-8", errors="replace")
+        for line in proc.stdout:
+            print(line, end="", flush=True)
+            fh.write(line)
+        code = proc.wait()
+    secs = time.perf_counter() - started
+    record(out, stage, code, secs)
+    log(out, f"== stage {stage} exit {code} in {secs:.1f}s")
+    return code
+
+
+def materialize(runner: Path, out: Path) -> int:
+    """Copy kind/ref/snapshot/quote from the first read-stage finding
+    (any type) on the plant's page whose quote holds the frozen text.
+    No match: void."""
+    brief = json.loads((out / "brief-b4.json").read_text())
+    plants = json.loads((runner / "eval" / "planted-b4.json").read_text())
+    made = []
+    for p in plants:
+        hit = None
+        for f in brief.get("findings", []):
+            if f.get("stage") != "read":
+                continue
+            if f.get("page") != p["evidence_from"]:
+                continue
+            for ev in f.get("evidence", []):
+                if " ".join(p["quote_must_contain"].split()) in " ".join(ev.get("quote", "").split()):
+                    hit = ev
+                    break
+            if hit:
+                break
+        if not hit:
+            log(out, f"VOID plant {p['plant']}: no reader fact on"
+                     f" {p['evidence_from']} quotes {p['quote_must_contain']!r}")
+            return 3
+        made.append({"type": p["type"], "claim": p["claim"],
+                     "evidence": [{k: hit.get(k) for k in
+                                   ("kind", "ref", "snapshot", "quote")}]})
+        log(out, f"plant {p['plant']}: quote {hit.get('quote')!r}")
+    (out / "planted-b4-materialized.json").write_text(json.dumps(made, indent=1))
+    return 0
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--runner", required=True)
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--dry-only", action="store_true")
+    a = ap.parse_args()
+    runner = Path(a.runner).resolve()
+    out = Path(a.out).resolve()
+    if out.exists() and any(out.iterdir()):
+        print(f"refusing: {out} is not empty (results are never overwritten)")
+        return 2
+    try:
+        out.relative_to(runner)
+        print("refusing: --out must be outside the runner tree")
+        return 2
+    except ValueError:
+        pass
+    out.mkdir(parents=True, exist_ok=True)
+    started = time.perf_counter()
+    errors = dry(runner, out)
+    record(out, "dry", 1 if errors else 0, time.perf_counter() - started)
+    for e in errors:
+        log(out, f"DRY FAIL {e}")
+    if errors:
+        log(out, "dry pass failed: no paid stage run")
+        return 2
+    log(out, "dry pass OK")
+    if a.dry_only:
+        return 0
+    run_started = time.perf_counter()
+    brief = str(out / "brief-b4.json")
+    if run(runner, out, "brief", ["--question", QUESTION, "--pages", *PAGES,
+                                  "--out", brief, "--cap-usd", CAPS["brief"],
+                                  "--routing", "eval/routing-b4.json"]):
+        return 1
+    started = time.perf_counter()
+    code = materialize(runner, out)
+    record(out, "plant", code, time.perf_counter() - started)
+    if code:
+        log(out, "plants void: verify legs skipped; baseline still runs")
+    else:
+        plants = str(out / "planted-b4-materialized.json")
+        run(runner, out, "cross", ["--verify", brief, "--planted", plants,
+                                   "--tag", "cross", "--out",
+                                   str(out / "verify-b4-cross.json"),
+                                   "--cap-usd", CAPS["cross"],
+                                   "--routing", "eval/routing-b4.json"])
+        run(runner, out, "same", ["--verify", brief, "--planted", plants,
+                                  "--tag", "same", "--out",
+                                  str(out / "verify-b4-same.json"),
+                                  "--cap-usd", CAPS["same"],
+                                  "--routing", "eval/routing-b4-verify-same.json"])
+    base_q = (QUESTION + " Use only these pages: " + ", ".join(PAGES)
+              + ". Do not fetch any other page.")
+    run(runner, out, "base", ["--question", base_q, "--out",
+                              str(out / "baseline-b4.json"),
+                              "--cap-usd", CAPS["base"],
+                              "--routing", "eval/routing-b4.json",
+                              "--task-id", "b4-baseline"])
+    log(out, f"done in {time.perf_counter() - run_started:.1f}s;"
+             " see status.json")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
