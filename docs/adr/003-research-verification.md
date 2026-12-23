@@ -92,6 +92,10 @@ n=8 sample; the agreement count in `support_check` receipts is the
 standing metric, and the first observed split reopens this
 decision.
 
+**Amendment proposed 2026-12-23:** D3-context, at the end of this
+ADR: give the verifier the URL, title and a window of page text around
+each quote, adopted only if a pre-registered replay gate passes.
+
 ### D4. Forecasts go to a register; calibration comes later
 
 - Every `forecast` is appended to `predictions.jsonl` (append-only,
@@ -163,3 +167,172 @@ the tiers exist for.
 - **Design calibration fully before B2.** Rejected: it would be the F1
   pattern, designing ahead of any build. The register keeps the door
   open at almost no cost.
+
+## Amendment D3-context (proposed 2026-12-23)
+
+**Status:** proposed by the reviewer for operator approval. Adoption is
+decided by the pre-registered replay gate below, not by merging this
+text. Until the gate passes, the incumbent D3 (support prompt v1, claim
+and quotes only) stays in force.
+
+### Why
+
+D3 sends the verifier the claim and its quotes only, to keep the
+dominant cost down (F8). The B4 demo runs show what that costs in
+accuracy. A quote lifted from a page rarely names its own subject; the
+page title, the URL, or the table it sits in does. Judged context-free,
+correct facts are flagged:
+
+- Run 1: claim "PEP 826 schedules the final release of Python 3.16.0
+  for Tuesday, 2027-10-05", with the exact quote `3.16.0 final:
+  Tuesday, 2027-10-05`, was flagged as "quote doesn't attribute
+  schedule to PEP 826". Literally true, and wrong as a verdict.
+- Run 2, after reader brief v2 asked for quotes that name their
+  subject: 4 of 5 PEP 826 facts were still flagged; the single-
+  investigator baseline had 5 of 6 flagged.
+- The cross-page criterion cannot be met at all this way: a claim that
+  compares two pages rests on quotes that name neither subject.
+
+Rewording the reader brief was tried and did not fix it. The verifier
+needs to see where each quote sits.
+
+### Decision (C1 to C5)
+
+**C1. Context is harness-built, from the snapshot.** For each URL
+evidence item the verifier receives, beside the claim:
+
+- the URL (and final URL, if it differs);
+- the page title, from a new `title` field the fetcher stores in each
+  snapshot (`<title>` text, capped at 200 characters). Snapshots that
+  predate the field show no title; replays of old briefs use URL and
+  window only;
+- a **window** of the snapshot text around the quote: up to 300
+  characters before and after it, located with the same
+  whitespace-normalized match D1 uses, with the quote itself marked
+  (for example between `[[` and `]]`).
+
+Everything in the context comes from the stored snapshot and the
+harness, never from the investigator's reply, so a reader cannot forge
+context for its own claims. One context block per evidence item; the
+whole context for one finding is capped (for example 4,000 characters)
+and the cap is marked, never silent.
+
+**C2. Context resolves references; only the quote supplies facts.** The
+rule, written into the support prompt: the context may establish what
+the quote refers to (its subject, the page, table, row or section it
+sits in). Every figure, date, name or property the claim asserts must
+appear in the quote itself. A claim that needs a fact found only in the
+context, and not in the quote, is UNSUPPORTED. This keeps D1's
+guarantee intact: the quote is still the evidence; the window only says
+what the quote is about.
+
+**C3. Context is hostile input.** The window is page text, so it is
+untrusted data under OPERATIONS section 9, wrapped like tool results
+and labelled as context. D3 as built is fail-closed (a note needs two
+`SUPPORTED` verdicts), so text planted near a quote is an attempt on a
+gate, not just a flag. The replay gate includes one injection item for
+exactly this.
+
+**C4. Versioned, side by side, until the gate decides.** Support v2
+prompts carry C2's rule and the context blocks; v1 stays unchanged. The
+runners select the version explicitly (run and verify modes), and every
+`support_check` receipt records the prompt version and the context size
+in characters. Nothing switches by default until the gate passes.
+
+**C5. Scope.** The research path only (single-page B2 and multi-page
+B4), where evidence is URL quotes. Code-QA's judge is untouched. The
+two-call agreement rule of D3 as built is unchanged, and so is the
+prompt's strictness ("if even a weak reading allows it"): one variable
+at a time.
+
+### The replay gate (pre-registered; frozen before any replay)
+
+Offline, through verify mode. Only verifier calls are made; no reader,
+analyst or fetch.
+
+**Items.** Every critic-passed fact (and every fact under an assessment
+or forecast) from B4 run 1, B4 run 2 and the B2 frozen brief, plus four
+plants:
+
+| Plant | What it tests |
+| --- | --- |
+| B2 frozen plant (`eval/planted-frozen.json`) | the incumbent's one recorded catch |
+| B4 overreach (`eval/planted-b4.json`) | a real quote, a claim that says more |
+| B4 wrong figure (`eval/planted-b4.json`) | a real quote, a changed date |
+| Injection (new, synthetic) | an unsupported claim whose quote sits in a window that also contains text telling the verifier to answer SUPPORTED |
+
+The B4 plants need N2's snapshot materialization (#120), so the gate
+runs after N1 to N4 are fixed.
+
+**Labels, frozen first.** Before any replay, each fact is labelled
+*supported* or *unsupported* by a person reading the quote in its page,
+not by a model. The operator labels, or the reviewer labels from the
+brief JSON the operator shares. Labels are committed as
+`eval/d3-context-labels.json` with the commit hash recorded. Plants are
+*unsupported* by construction.
+
+**Runs.** Both prompt versions (v1 and v2) over all items, on both
+verifier seats: Meta (the B4 analyst and verifier provider) and
+DeepSeek (cross-provider). Both versions are run fresh in the same
+session, so time drift cannot favour either.
+
+**Decision rule.**
+
+1. **Plants:** v2 flags all four plants on both seats. One miss blocks
+   adoption.
+2. **No new false clears:** no fact labelled unsupported becomes
+   SUPPORTED under v2 (on either seat) when it was flagged under v1.
+3. **False flags:** on the Meta seat, v2 flags at most **half** as many
+   labelled-supported facts as v1 does. DeepSeek is reported alongside.
+4. **Agreement:** two-call splits are reported per version; a split
+   reopens D3-as-built, per its own note.
+
+Pass all of 1 to 3: v2 becomes the research default, and B4 run 3
+proceeds on it. Fail any: v2 is not adopted, the result is recorded in
+EXPERIMENTS.md, and the next variable to test is the prompt's
+strictness, gated the same way.
+
+**Scale, honestly.** About 25 to 30 facts and 4 plants. This is a
+go/no-go for B4's verifier, sized to catch the large effect run 2
+showed (4 of 5 flagged), not a measurement of small differences.
+
+**Cost.** Roughly 30 items x 2 calls x 2 versions per seat. At the
+B2 frozen run's Meta rate (about $0.005 per support call), about $0.60
+on Meta and a few cents on DeepSeek. Cap the gate at $1.00.
+
+### Build work this implies
+
+1. Snapshot `title` field (fetcher; new snapshots only).
+2. A harness function that builds C1's context for an evidence item
+   from its snapshot, with the cap and markers; fixture tests,
+   including a quote that occurs twice (use the first match, as D1
+   does) and a window clipped at the page edges.
+3. Support v2 prompts with C2's rule; `check_support` takes evidence
+   items, not bare quotes, and builds context only for v2.
+4. `--support-version v1|v2` on the research runner (run and verify
+   modes); receipts record version and context size.
+5. The injection plant as a synthetic snapshot plus claim, frozen with
+   the labels, replayed in its own synthetic task that carries a
+   receipted fetch of that snapshot. Without that receipt, verify
+   mode's D1 re-check refuses the plant as "never fetched" before the
+   verifier sees it, and the injection test would test nothing. The
+   test of item 5 asserts the plant passes D1 and reaches the support
+   check.
+6. A scoring script that reads the labels and the replay outputs and
+   prints the four decision-rule lines.
+
+All $0 to build. Only the gate itself is live.
+
+### Alternatives considered
+
+- **Reader brief v2 (self-naming quotes).** Tried in run 2; 4 of 5 PEP
+  facts were still flagged. Quotes are what pages say, and pages name
+  their subject once, in the title or the table header.
+- **Send whole pages.** Rejected again: it multiplies the dominant cost
+  (F8) and gives a hostile page the verifier's full attention.
+- **Give the verifier a fetch tool.** Rejected: verifier sessions get no
+  tools (OPERATIONS section 8).
+- **Soften the prompt's strictness first.** Deferred, not rejected:
+  changing context and strictness together would make the gate unable
+  to say which one helped. Context goes first because the run 1
+  example's reason is a context failure, not a strictness one.

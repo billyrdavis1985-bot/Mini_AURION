@@ -128,6 +128,12 @@ measure").
   asserts `allow_private` is off.
 - **Verify-mode outages invalid** (BACKLOG): `--verify` legs mark
   `support=error` invalid, as run mode does since M3.
+- **N1 to N4** (#120): table-cell separators, plants from snapshots,
+  fence-tolerant research replies, reader replies receipted. Added
+  2026-12-23 after runs 1 and 2.
+- **D3-context gate** (ADR-003 amendment, 2026-12-23): B4 run 3 runs
+  on whichever support version the replay gate selects, and only after
+  the gate has run.
 
 ## Order of PRs (each with its capability line)
 
