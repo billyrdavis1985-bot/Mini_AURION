@@ -53,6 +53,23 @@ measure").
    the demo's routing table and transcript must show readers and
    analyst on different providers. A router refusal is optional (rule
    3: only if the demo needs it).
+
+   **Decided 2026-12-21 (operator):** readers on DeepSeek, analyst,
+   synthesis and verifier on Meta: `eval/routing-b4.json` (cross leg)
+   and `eval/routing-b4-verify-same.json` (verifier on the readers'
+   provider). DeepSeek's model is now `deepseek-flash`: its price list
+   no longer names `deepseek-chat` (the B1 model). Price it at the peak
+   rate, `MINI_AURION_DEEPSEEK_PRICE_IN=0.30` and `_OUT=1.20`, so the
+   recorded cost can't understate.
+
+   Smoke 2026-12-23 (`eval/smoke_tiers.py --routing
+   eval/routing-smoke-flash.json`, runner 2d0cd28, eval tree c55a621,
+   cap $1.00): A spec=deepseek orc=meta PASS $0.0143 9s (deepseek-flash
+   $0.0015, muse-spark-1.1 $0.0128); B spec=meta orc=deepseek PASS
+   $0.0120 6s (deepseek-flash $0.0007, muse-spark-1.1 $0.0113); total
+   $0.0264. The smoke swaps specialist and orchestrator, so it takes a
+   two-seat table: `routing-b4.json` itself refuses swapped
+   (SAME_PROVIDER, Meta specialist and Meta verifier), before any call.
 4. **Frozen question and pages.** Operator's choice, frozen in this
    file before the demo PR, with each page fetch-tested inside the caps
    first. Candidate in the operator's domains: three quantum vendors'
@@ -61,6 +78,37 @@ measure").
    milestones resolving within 12 months, so the register gets
    forecasts that resolve this cycle (the only one registered resolves
    2029).
+
+   **Frozen 2026-12-23 (operator chose release schedules over quantum
+   roadmaps: IBM's roadmap has no milestone between its 2026 one and
+   2028, so nothing would resolve this cycle).**
+
+   Question: "Of Python 3.16.0, Node.js 27.0.0 and Django 6.2, which is
+   scheduled to ship first, and what is the probability each ships in
+   its scheduled month?"
+
+   | Page | Fetch test (repo fetcher, default caps, 2d0cd28) | Key line in extracted text |
+   | --- | --- | --- |
+   | https://peps.python.org/pep-0826/ | 200, 3,215 chars, not capped, 0.2 s | `3.16.0 final: Tuesday, 2027-10-05` |
+   | https://nodejs.org/en/blog/announcements/evolving-the-nodejs-release-schedule | 200, 7,496 chars, not capped, 0.3 s | `27.0.0April 2027` (table cells run together) |
+   | https://docs.djangoproject.com/en/dev/releases/6.2/ | 200, 25,964 chars, not capped, 0.4 s | `Expected April 2027` |
+
+   The Django download page was tested too (200, 16,612 chars) and
+   dropped: its roadmap table extracts as one cell per line, so "6.2
+   LTS" and "April 2027" are each under the 12-character quote minimum.
+   The release notes page is marked UNDER DEVELOPMENT; its date is a
+   plan, which is what the forecast is about.
+
+   Expected answer shape: Node.js 27.0.0 and Django 6.2 are both
+   scheduled for April 2027 and the pages give no day, so neither can
+   be called first; Python 3.16.0 final is 2027-10-05. A brief that
+   names one of the April releases as first overreaches. All three
+   forecasts resolve in 2027.
+
+   Plants (`eval/planted-b4.json`): overreach, the Node quote
+   `27.0.0April 2027` with "Node.js 27.0.0 ships in the first week of
+   April 2027."; wrong figure, the PEP 826 quote with "Python 3.16.0
+   final is scheduled for Tuesday, 2027-10-12."
 
 ## Prerequisites (VISION.md rule 6: these merge before B4 runs live)
 
