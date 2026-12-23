@@ -29,7 +29,7 @@ from .memory import MemoryError
 from .messages import AgentMessage
 from .research import parse_research_reply
 
-READER_BRIEF_VERSION = "m0.mini-aurion-reader-brief.v1"
+READER_BRIEF_VERSION = "m0.mini-aurion-reader-brief.v2"
 
 ANALYST_VERSION = "m0.mini-aurion-analyst.v1"
 
@@ -72,7 +72,16 @@ def reader_brief(question: str, url: str) -> str:
     return (f"{question}\n\n"
             f"Read exactly one page: {url}\n"
             "Fetch it with fetch_url and report only what that page"
-            " says. Cite only that page.")
+            " says. Cite only that page.\n\n"
+            "The verifier sees only each claim and its quoted words: not"
+            " the page, its URL or its title. So the quotes for a finding"
+            " must name what they are about on their own. A bare date,"
+            " version or table cell does not: add a second quote from the"
+            " same page that names the subject, such as its title or a"
+            " heading. State only what the quoted words say. Do not"
+            " attribute a claim to the page or its author (\"the page"
+            " states\", \"the PEP schedules\"), and do not claim what the"
+            " page leaves out.")
 
 
 def render_note(note: dict, page: str) -> str:

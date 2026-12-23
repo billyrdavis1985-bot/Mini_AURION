@@ -294,6 +294,14 @@ class MultiPageTests(unittest.TestCase):
             brief = reader.model.seen[0][0]["text"]
             self.assertEqual(brief, reader_brief(QUESTION, url))
 
+    def test_reader_brief_asks_for_self_naming_quotes(self):
+        # B4 run 1: the verifier sees only claim + quotes, so a bare
+        # date line could not show which project it dated (v2 brief).
+        brief = reader_brief(QUESTION, A)
+        self.assertIn("name what they are about on their own", brief)
+        self.assertIn("Do not attribute a claim to the page", brief)
+        self.assertIn(f"Read exactly one page: {A}", brief)
+
     # ---- gates -------------------------------------------------------
 
     def test_reader_citing_another_page_is_fenced(self):

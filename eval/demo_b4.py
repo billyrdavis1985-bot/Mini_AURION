@@ -13,8 +13,9 @@ under --out so a later failure never loses an earlier stage:
   3 cross verify leg, verifier Meta    routing-b4.json         cap 0.40
   4 same  verify leg, verifier DeepSeek routing-b4-verify-same  cap 0.40
   5 base  single-investigator baseline routing-b4.json         cap 0.70
-A stage that exits non-zero stops the run; status.json records each
-stage's exit code and wall time.
+A failed brief stops the run (nothing to verify); void plants skip the
+verify legs; later stages always run, each under its own cap.
+status.json records every stage's exit code and wall time.
 """
 from __future__ import annotations
 
@@ -131,15 +132,16 @@ def run(runner: Path, out: Path, stage: str, args: list) -> int:
 
 
 def materialize(runner: Path, out: Path) -> int:
-    """Copy kind/ref/snapshot/quote from the brief's reader fact on the
-    plant's page whose quote holds the frozen text. No match: void."""
+    """Copy kind/ref/snapshot/quote from the first read-stage finding
+    (any type) on the plant's page whose quote holds the frozen text.
+    No match: void."""
     brief = json.loads((out / "brief-b4.json").read_text())
     plants = json.loads((runner / "eval" / "planted-b4.json").read_text())
     made = []
     for p in plants:
         hit = None
         for f in brief.get("findings", []):
-            if f.get("stage") != "read" or f.get("type") != "fact":
+            if f.get("stage") != "read":
                 continue
             if f.get("page") != p["evidence_from"]:
                 continue
@@ -190,6 +192,7 @@ def main() -> int:
     log(out, "dry pass OK")
     if a.dry_only:
         return 0
+    run_started = time.perf_counter()
     brief = str(out / "brief-b4.json")
     if run(runner, out, "brief", ["--question", QUESTION, "--pages", *PAGES,
                                   "--out", brief, "--cap-usd", CAPS["brief"],
@@ -219,7 +222,8 @@ def main() -> int:
                               "--cap-usd", CAPS["base"],
                               "--routing", "eval/routing-b4.json",
                               "--task-id", "b4-baseline"])
-    log(out, f"done in {time.perf_counter() - started:.1f}s; see status.json")
+    log(out, f"done in {time.perf_counter() - run_started:.1f}s;"
+             " see status.json")
     return 0
 
 
