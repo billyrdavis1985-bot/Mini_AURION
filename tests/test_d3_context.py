@@ -511,6 +511,22 @@ class GateTooling(unittest.TestCase):
         self.assertEqual(result["tallies"]["meta/v1"]["splits"], 1)
 
 
+class RelativeStateDirs(unittest.TestCase):
+
+    def test_relative_state_dir_resolves_against_the_brief_location(self):
+        with tempfile.TemporaryDirectory() as d:
+            repo = Path(d)
+            state = repo / "eval" / "brief-frozen-a2"
+            state.mkdir(parents=True)
+            (state / "receipts.jsonl").write_text("")
+            brief = repo / "eval" / "brief-frozen.json"
+            got = d3_gate.resolve_state_dir(
+                brief, {"state_dir": "eval\\brief-frozen-a2"})
+            self.assertEqual(Path(got), state)
+            with self.assertRaises(SystemExit):
+                d3_gate.resolve_state_dir(brief, {"state_dir": "eval/nope"})
+
+
 class VerifyModeAllowsFactOnlyGateSources(unittest.TestCase):
 
     def test_flag_is_parsed(self):

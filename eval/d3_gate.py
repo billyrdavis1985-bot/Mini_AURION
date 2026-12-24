@@ -148,11 +148,34 @@ def make_injection(state_dir: Path, page: dict) -> tuple:
     return brief, plant
 
 
+def resolve_state_dir(brief_path: Path, brief: dict) -> str:
+    """The brief's state dir as an absolute path. Older runners wrote it
+    relative to the repo they ran in (the B2 frozen brief says
+    eval\\brief-frozen-a2), and the gate's legs run from another
+    checkout, so a relative dir is resolved against the brief file's own
+    folder or its parents. Refuses when none of them holds it."""
+    raw = str(brief.get("state_dir", ""))
+    if not raw:
+        raise SystemExit(f"refusing: {brief_path} names no state_dir")
+    if Path(raw).is_absolute():
+        return raw
+    base = brief_path.resolve().parent
+    for root in (base, *base.parents):
+        candidate = root / Path(raw.replace("\\", "/"))
+        if (candidate / "receipts.jsonl").exists():
+            return str(candidate)
+    raise SystemExit(f"refusing: cannot find state_dir {raw!r} of"
+                     f" {brief_path} beside it or above it")
+
+
 def collect(briefs: dict, out: Path, repo: Path = REPO) -> dict:
     """Build items.json from the three brief JSONs and the four plants.
     Raises SystemExit with a message when a plant would be void."""
-    loaded = {tag: json.loads(Path(path).read_text(encoding="utf-8"))
-              for tag, path in briefs.items()}
+    loaded = {}
+    for tag, path in briefs.items():
+        brief = json.loads(Path(path).read_text(encoding="utf-8"))
+        brief["state_dir"] = resolve_state_dir(Path(path), brief)
+        loaded[tag] = brief
     b4_plants = json.loads((repo / "eval" / "planted-b4.json").read_text())
     b2_frozen = json.loads((repo / "eval" / "planted-frozen.json").read_text())
     page = json.loads((repo / INJECTION_FILE).read_text(encoding="utf-8"))
