@@ -1,9 +1,7 @@
-"""Reviewer findings from the B4 demo runs (2026-12-23), kept as
-expected-failure tests.
-
-Each test fails today. When its fix lands, unittest reports "unexpected
-success" and CI fails until that test's marker is deleted; the test then
-stays as a regression guard, per the review-findings contract.
+"""Reviewer findings from the B4 demo runs (2026-12-23). They began as
+expected-failure tests; N1 to N4 were fixed on 2026-12-24 and their
+markers deleted, so each now stays as a regression guard, per the
+review-findings contract.
 
 Context: B4 run 1 and run 2 both ended partial with the plants void, so
 the verify legs never ran. N1 to N4 are the mechanical causes. The
@@ -43,7 +41,6 @@ NODE, PEP = (demo_b4.PAGES[1], demo_b4.PAGES[0])
 
 class TableCellsKeepTheirBoundaries(unittest.TestCase):
 
-    @unittest.expectedFailure
     def test_N1_table_cells_are_separated_in_extracted_text(self):
         """_TextExtractor breaks lines on block tags (tr, table, p...)
         but not on cells, so <td>27.0.0</td><td>April 2027</td> becomes
@@ -103,7 +100,6 @@ class PlantsMaterializeFromTheSnapshot(unittest.TestCase):
                  "pages": list(demo_b4.PAGES), "findings": []}
         (self.out / "brief-b4.json").write_text(json.dumps(brief))
 
-    @unittest.expectedFailure
     def test_N2_plants_materialize_from_the_fetched_page_not_a_reader_reply(self):
         """demo_b4.materialize copies plant evidence only from a
         read-stage finding whose quote holds the frozen text, so the
@@ -145,7 +141,6 @@ class PlantsMaterializeFromTheSnapshot(unittest.TestCase):
 
 class ResearchRepliesParseLikeTheTransport(unittest.TestCase):
 
-    @unittest.expectedFailure
     def test_N3_fenced_or_prefaced_findings_parse(self):
         """The adapter's parse_text_reply accepts a ```json fenced
         object, but a research reply has no 'claim' key, so the adapter
@@ -173,7 +168,6 @@ class ReaderRepliesAreReceipted(unittest.TestCase):
         self.s = B4State()
         self.addCleanup(self.s.close)
 
-    @unittest.expectedFailure
     def test_N4_an_unparseable_reader_reply_is_kept_in_the_receipts(self):
         """When a reader's findings do not parse, the receipts record
         only 'findings unparseable: reply is not JSON'; the reply itself
