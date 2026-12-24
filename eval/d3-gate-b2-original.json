@@ -1,0 +1,20 @@
+{
+ "_note": "The B2 frozen brief (runner b77daa4, 2026-11-17) as recorded in docs/demos/B2.md. Its JSON file on the operator's PC was overwritten by a later run on 2026-11-21 (runner 6907cd4, state dir eval\\brief-frozen-a2); the original state dir eval\\brief-frozen still holds the page snapshot and the brief task's fetch receipts. This file restores the brief's one fact word for word from that record, so the D3-context gate replays the brief the ADR names. Nothing is taken on trust: D1 re-checks that the quote is in the stored snapshot and that task brief-frozen fetched it. Only finding 1 (the fact) is restored; finding 2 was a forecast, which the gate does not replay.",
+ "task_id": "brief-frozen",
+ "runner_commit": "b77daa4500dfbd37fe6de5bb6670d57ef679ad96",
+ "findings": [
+  {
+   "type": "fact",
+   "critic": "pass",
+   "claim": "IBM's public roadmap states a target of executing 100 million quantum operations on 200 qubits by 2029.",
+   "evidence": [
+    {
+     "kind": "url",
+     "ref": "https://www.ibm.com/quantum/roadmap",
+     "snapshot": "21682eed7154c66ae256837e443c96ba4c986ac56c02546ded49ffd9c9527143",
+     "quote": "Explore IBM's roadmap to executing 100 million quantum operations on 200 qubits by 2029, powered by advances in quantum processors, scalable systems, and software."
+    }
+   ]
+  }
+ ]
+}

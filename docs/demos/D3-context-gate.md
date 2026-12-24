@@ -12,9 +12,22 @@ On the PC that holds the briefs, from a clean checkout of main:
 python eval/d3_gate.py items ^
   --b4-run1 <run-20261222-211921>\brief-b4.json ^
   --b4-run2 <run-20261222-222511>\brief-b4.json ^
-  --b2 <B2 frozen brief>\brief-frozen.json ^
+  --b2-original-state C:\Users\Billy\repos\Mini_AURION\eval\brief-frozen ^
   --out <new gate folder outside the repo>
 ```
+
+**B2 brief, reconstructed.** On 2026-11-21, a later run (runner 6907cd4,
+state dir `eval\brief-frozen-a2`) overwrote the B2 frozen brief's JSON
+on the operator's PC. The original state dir `eval\brief-frozen` still
+holds the page snapshot and task `brief-frozen`'s fetch receipts. The
+original brief's one fact (claim, snapshot and quote) is recorded word
+for word in `docs/demos/B2.md`. `--b2-original-state` rebuilds the brief
+from `eval/d3-gate-b2-original.json` into a new file in the gate folder,
+and leaves the Nov 21 file untouched. The step refuses if the snapshot
+is missing. D1 then re-checks the quote against the stored page during
+the replay. The fact is marked RECONSTRUCTED on the sheet, in
+`items.json` and in `gate-run.json`. (`--b2 <file>` still takes a brief
+file as the runner wrote it.)
 
 Writes `items.json` (every critic-passed fact of the three briefs, in
 brief order; multi-page briefs give reader facts only), the four plants

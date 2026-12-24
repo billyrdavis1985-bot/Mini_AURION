@@ -55,6 +55,7 @@ SEATS = {"meta": "eval/routing-b4.json",
 VERSIONS = ("v1", "v2")
 INJECTION_FILE = "eval/d3-context-injection.json"
 INJECTION_TASK = "d3-injection-fetch"
+B2_ORIGINAL_FILE = "eval/d3-gate-b2-original.json"
 LABELS = ("supported", "unsupported")
 
 
@@ -196,9 +197,15 @@ def collect(briefs: dict, out: Path, repo: Path = REPO) -> dict:
         sources[tag] = {"brief": briefs.get(tag, "(synthetic)"),
                         "task_id": brief.get("task_id", ""),
                         "state_dir": brief.get("state_dir", "")}
+        restored = brief.get("restored_from", "")
+        if restored:
+            sources[tag]["reconstructed_from"] = restored
         for fact in ([] if tag == "injection" else gate_facts(brief)):
-            items.append({"id": _item_id(tag, "fact", fact), "source": tag,
-                          "kind": "fact", **fact})
+            item = {"id": _item_id(tag, "fact", fact), "source": tag,
+                    "kind": "fact", **fact}
+            if restored:
+                item["reconstructed_from"] = restored
+            items.append(item)
         for name, plant in plants.get(tag, []):
             items.append({"id": _item_id(tag, "plant", plant), "source": tag,
                           "kind": "plant", "plant": name,
@@ -230,7 +237,9 @@ def label_sheet(manifest: dict) -> str:
     for n, item in enumerate(manifest["items"], 1):
         head = (f"## {n}. `{item['id']}`" +
                 (f" (PLANT {item['plant']}: unsupported)"
-                 if item["kind"] == "plant" else ""))
+                 if item["kind"] == "plant" else "") +
+                (f" (RECONSTRUCTED from {item['reconstructed_from']})"
+                 if item.get("reconstructed_from") else ""))
         lines += [head, "", f"**Claim:** {item['claim']}", ""]
         for q, ev in enumerate(item.get("evidence", []), 1):
             lines.append(f"Quote {q}: \"{ev.get('quote', '')}\"")
@@ -245,14 +254,41 @@ def label_sheet(manifest: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
+def b2_original_brief(state_dir: Path, out: Path, repo: Path = REPO) -> Path:
+    """Write the restored B2 frozen brief (eval/d3-gate-b2-original.json)
+    pointing at the original state dir, and return its path. Refuses
+    unless that dir holds the recorded snapshot."""
+    record = json.loads((repo / B2_ORIGINAL_FILE).read_text(encoding="utf-8"))
+    state_dir = state_dir.resolve()
+    for f in record["findings"]:
+        for e in f["evidence"]:
+            snap = state_dir / "snapshots" / f"{e['snapshot']}.json"
+            if not snap.exists():
+                raise SystemExit(f"refusing: {snap} is missing; the B2"
+                                 " original needs its stored snapshot")
+    brief = {"task_id": record["task_id"], "state_dir": str(state_dir),
+             "flow": "", "restored_from": B2_ORIGINAL_FILE,
+             "runner_commit": record["runner_commit"],
+             "findings": record["findings"]}
+    path = out / "inputs" / "b2-frozen-restored.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(brief, indent=1), encoding="utf-8")
+    return path
+
+
 def cmd_items(args) -> int:
     # Absolute: legs run with cwd at the repo, and items.json names the
     # injection task's state dir.
     out = Path(args.out).resolve()
     out.mkdir(parents=True, exist_ok=False)
+    if bool(args.b2) == bool(args.b2_original_state):
+        print("refusing: pass --b2 or --b2-original-state, not both or"
+              " neither")
+        return 2
+    b2 = args.b2 or str(b2_original_brief(Path(args.b2_original_state), out))
     manifest = collect({tag: str(Path(p).resolve()) for tag, p in (
         ("b4-run1", args.b4_run1), ("b4-run2", args.b4_run2),
-        ("b2-frozen", args.b2))}, out)
+        ("b2-frozen", b2))}, out)
     path = out / "items.json"
     path.write_text(json.dumps(manifest, indent=1), encoding="utf-8")
     (out / "label-sheet.md").write_text(label_sheet(manifest),
@@ -403,6 +439,10 @@ def cmd_run(args) -> int:
     spent = 0
     (out / "gate-run.json").write_text(json.dumps({
         "labels": args.labels, "labels_commit": commit,
+        "reconstructed_sources": {
+            tag: src["reconstructed_from"]
+            for tag, src in manifest["sources"].items()
+            if src.get("reconstructed_from")},
         "runner_commit": _git(REPO, "rev-parse", "HEAD"),
         "cap_usd": args.cap_usd, "started": time.strftime(
             "%Y-%m-%dT%H:%M:%SZ", time.gmtime())}, indent=1))
@@ -573,7 +613,11 @@ def main(argv=None) -> int:
     p = sub.add_parser("items")
     p.add_argument("--b4-run1", required=True)
     p.add_argument("--b4-run2", required=True)
-    p.add_argument("--b2", required=True)
+    p.add_argument("--b2", default=None,
+                   help="a B2 brief JSON as the runner wrote it")
+    p.add_argument("--b2-original-state", default=None,
+                   help="the original B2 state dir; the brief is restored"
+                        f" from {B2_ORIGINAL_FILE}")
     p.add_argument("--out", required=True)
     for name in ("check", "run", "score"):
         p = sub.add_parser(name)

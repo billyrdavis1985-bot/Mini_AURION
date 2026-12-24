@@ -527,6 +527,63 @@ class RelativeStateDirs(unittest.TestCase):
                 d3_gate.resolve_state_dir(brief, {"state_dir": "eval/nope"})
 
 
+class RestoredB2Brief(unittest.TestCase):
+
+    def test_restored_brief_points_at_the_original_state_and_passes_d1(self):
+        record = json.loads((REPO / d3_gate.B2_ORIGINAL_FILE).read_text())
+        ev = record["findings"][0]["evidence"][0]
+        with tempfile.TemporaryDirectory() as d:
+            base = Path(d)
+            state = base / "brief-frozen"
+            state.mkdir()
+            out = base / "gate"
+            out.mkdir()
+            with self.assertRaises(SystemExit):
+                d3_gate.b2_original_brief(state, out)
+            # A stand-in snapshot stored under the recorded hash, fetched
+            # by task brief-frozen, as eval\\brief-frozen holds on the PC.
+            (state / "snapshots").mkdir()
+            snap = {"url": ev["ref"], "final_url": ev["ref"],
+                    "text": "IBM Quantum roadmap. " + ev["quote"]}
+            (state / "snapshots" / f"{ev['snapshot']}.json").write_text(
+                json.dumps(snap))
+            path = d3_gate.b2_original_brief(state, out)
+            brief = json.loads(path.read_text())
+            self.assertEqual(brief["task_id"], "brief-frozen")
+            self.assertEqual(Path(brief["state_dir"]), state.resolve())
+            self.assertEqual(d3_gate.gate_facts(brief)[0]["claim"],
+                             record["findings"][0]["claim"])
+            ctx = evidence_context(ev, state)
+            self.assertIn("[[" + ev["quote"] + "]]", ctx)
+            # Marked as reconstructed in the items and on the sheet.
+            run1 = _fetched_brief(base, "run1", {
+                NODE: "27.0.0 April 2027", PEP:
+                "3.16.0 final: Tuesday, 2027-10-05"}, [])
+            receipts = ReceiptStore(state / "receipts.jsonl")
+            begun = receipts.begin(agent_id="spec", task_id="brief-frozen",
+                                   action="tool_call", tool="fetch_url",
+                                   detail={"args": {"url": ev["ref"]}})
+            receipts.settle(begun["seq"], 0, detail={
+                "snapshot": ev["snapshot"], "final_url": ev["ref"]})
+            manifest = d3_gate.collect({"b4-run1": str(run1),
+                                        "b4-run2": str(run1),
+                                        "b2-frozen": str(path)}, out)
+            fact = next(i for i in manifest["items"]
+                        if i["source"] == "b2-frozen" and i["kind"] == "fact")
+            self.assertEqual(fact["reconstructed_from"],
+                             d3_gate.B2_ORIGINAL_FILE)
+            self.assertIn("RECONSTRUCTED", d3_gate.label_sheet(manifest))
+
+    def test_record_matches_the_b2_demo_doc(self):
+        record = json.loads((REPO / d3_gate.B2_ORIGINAL_FILE).read_text())
+        doc = " ".join((REPO / "docs" / "demos" / "B2.md").read_text(
+            encoding="utf-8").split())
+        f = record["findings"][0]
+        self.assertIn(f["claim"], doc)
+        self.assertIn(f["evidence"][0]["quote"], doc)
+        self.assertIn(f["evidence"][0]["snapshot"], doc)
+
+
 class VerifyModeAllowsFactOnlyGateSources(unittest.TestCase):
 
     def test_flag_is_parsed(self):
