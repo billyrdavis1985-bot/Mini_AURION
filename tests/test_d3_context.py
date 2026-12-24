@@ -522,7 +522,7 @@ class RelativeStateDirs(unittest.TestCase):
             brief = repo / "eval" / "brief-frozen.json"
             got = d3_gate.resolve_state_dir(
                 brief, {"state_dir": "eval\\brief-frozen-a2"})
-            self.assertEqual(Path(got), state)
+            self.assertEqual(Path(got), state.resolve())
             with self.assertRaises(SystemExit):
                 d3_gate.resolve_state_dir(brief, {"state_dir": "eval/nope"})
 
