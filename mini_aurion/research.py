@@ -93,15 +93,45 @@ def parse_support_verdict(text: str):
     return verdict, reason
 
 
+_FENCE = re.compile(r"```[A-Za-z0-9_-]*\s*\n(.*?)\n?```", re.DOTALL)
+
+
+def _first_json_value(text: str):
+    """The reply as JSON: the whole text, else a fenced block, else the
+    first decodable {...} object. None when nothing decodes."""
+    try:
+        return json.loads(text)
+    except ValueError:
+        pass
+    for block in _FENCE.findall(text):
+        try:
+            return json.loads(block)
+        except ValueError:
+            continue
+    decoder = json.JSONDecoder()
+    start = text.find("{")
+    while start != -1:
+        try:
+            value, _ = decoder.raw_decode(text, start)
+            return value
+        except ValueError:
+            start = text.find("{", start + 1)
+    return None
+
+
 def parse_research_reply(text: str):
     """Strict envelope parse for the investigator's final reply: a
     JSON object with a findings list. Shape checks stay with
     validate_finding (the critic's gate); this only refuses
     non-JSON and wrong-envelope replies before they get there.
-    Returns (findings, error); exactly one is non-None."""
-    try:
-        raw = json.loads(text or "")
-    except ValueError:
+    Returns (findings, error); exactly one is non-None.
+
+    Like the transport's parse_text_reply, a ```json fenced block or a
+    short preface before the object is tolerated (B4 N3): the first
+    JSON object in the text is the reply. The envelope checks below are
+    unchanged."""
+    raw = _first_json_value(text or "")
+    if raw is None:
         return None, "reply is not JSON"
     if not isinstance(raw, dict):
         return None, "reply is not a JSON object"

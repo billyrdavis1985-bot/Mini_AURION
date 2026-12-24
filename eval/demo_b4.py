@@ -12,7 +12,7 @@ under --out so a later failure never loses an earlier stage:
           build with the real keys/prices, seat separation, pages,
           public-only fetch, output dir writable, cap sum
   1 brief multi-page brief          routing-b4.json            cap 1.50
-  2 plant materialize eval/planted-b4.json from the brief (no spend)
+  2 plant materialize eval/planted-b4.json from the brief's snapshots (no spend)
   3 cross verify leg, verifier Meta    routing-b4.json         cap 0.40
   4 same  verify leg, verifier DeepSeek routing-b4-verify-same  cap 0.40
   5 base  single-investigator baseline routing-b4.json         cap 0.70
@@ -134,41 +134,96 @@ def run(runner: Path, out: Path, stage: str, args: list) -> int:
     return code
 
 
+def _fetched_snapshots(state_dir: Path, task_id: str) -> list:
+    """(requested url, settle detail) for every settled fetch_url call
+    of the brief task, in receipt order: the snapshots D1 accepts as
+    fetched in this task."""
+    begun, out = {}, []
+    path = state_dir / "receipts.jsonl"
+    if not path.exists():
+        return out
+    records = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        try:
+            records.append(json.loads(line))
+        except ValueError:
+            continue
+    for r in records:
+        if r.get("task_id") == task_id and r.get("action") == "tool_call" \
+                and r.get("tool") == "fetch_url":
+            begun[r.get("seq")] = str(
+                ((r.get("detail") or {}).get("args") or {}).get("url", ""))
+    for r in records:
+        if r.get("action") == "settle" and r.get("outcome") == "ok" \
+                and r.get("settles") in begun:
+            detail = r.get("detail") or {}
+            if detail.get("snapshot"):
+                out.append((begun[r["settles"]], detail))
+    return out
+
+
+def _quote_window(text: str, needle: str):
+    """The text span holding needle with all whitespace ignored, widened
+    to its line when shorter than 12 chars and capped at 200. None when
+    absent."""
+    keep = [i for i, ch in enumerate(text) if not ch.isspace()]
+    squashed = "".join(text[i] for i in keep)
+    target = "".join(needle.split())
+    at = squashed.find(target) if target else -1
+    if at < 0:
+        return None
+    start, end = keep[at], keep[at + len(target) - 1] + 1
+    if end - start < 12:
+        start = text.rfind("\n", 0, start) + 1
+        stop = text.find("\n", end)
+        end = len(text) if stop < 0 else stop
+    if end - start > 200:
+        return None
+    quote = text[start:end].strip()
+    return quote if 12 <= len(quote) <= 200 else None
+
+
 def materialize(runner: Path, out: Path) -> int:
-    """Copy kind/ref/snapshot/quote from the first read-stage finding
-    (any type) on the plant's page whose quote holds the frozen text.
-    No match: void."""
+    """Copy each plant's evidence from the stored snapshot of its page
+    that the brief task fetched (B4 N2), not from a reader's reply: the
+    plants no longer depend on a reader filing the right quote. Matching
+    ignores all whitespace, so the frozen quote_must_contain survives the
+    cell-separator fix (N1). The quote is the snapshot's own text around
+    the match, so it passes D1. Claims stay frozen. No match: void."""
     brief = json.loads((out / "brief-b4.json").read_text())
     plants = json.loads((runner / "eval" / "planted-b4.json").read_text())
+    state_dir = Path(brief.get("state_dir", ""))
+    fetched = _fetched_snapshots(state_dir, brief.get("task_id", ""))
     made = []
     for p in plants:
         hit = None
-        for f in brief.get("findings", []):
-            if f.get("stage") != "read":
+        for requested, detail in fetched:
+            if p["evidence_from"] not in (requested, detail.get("final_url")):
                 continue
-            if f.get("page") != p["evidence_from"]:
+            snap = state_dir / "snapshots" / f"{detail['snapshot']}.json"
+            if not snap.exists():
                 continue
-            for ev in f.get("evidence", []):
-                if " ".join(p["quote_must_contain"].split()) in " ".join(ev.get("quote", "").split()):
-                    hit = ev
-                    break
-            if hit:
+            text = json.loads(snap.read_text(encoding="utf-8")).get("text", "")
+            quote = _quote_window(text, p["quote_must_contain"])
+            if quote:
+                hit = {"kind": "url", "ref": p["evidence_from"],
+                       "snapshot": detail["snapshot"], "quote": quote}
                 break
         if not hit:
-            log(out, f"VOID plant {p['plant']}: no reader fact on"
-                     f" {p['evidence_from']} quotes {p['quote_must_contain']!r}")
+            log(out, f"VOID plant {p['plant']}: no snapshot of"
+                     f" {p['evidence_from']} fetched by the brief holds"
+                     f" {p['quote_must_contain']!r}")
             return 3
         made.append({"type": p["type"], "claim": p["claim"],
-                     "evidence": [{k: hit.get(k) for k in
-                                   ("kind", "ref", "snapshot", "quote")}]})
-        log(out, f"plant {p['plant']}: quote {hit.get('quote')!r}")
+                     "evidence": [hit]})
+        log(out, f"plant {p['plant']}: quote {hit['quote']!r}")
     (out / "planted-b4-materialized.json").write_text(json.dumps(made, indent=1))
     return 0
 
 
 def main() -> int:
     # Windows consoles default to cp1252: a stage's output can carry
-    # characters it cannot encode (run 2 died on U+FFFD mid-stage).
+    # characters it cannot encode (the 2026-12-23 pre-gate run died on U+FFFD mid-stage).
     # Console copies may lose characters; the per-stage files keep
     # them in UTF-8.
     for stream in (sys.stdout, sys.stderr):

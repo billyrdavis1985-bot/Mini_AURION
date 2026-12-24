@@ -124,11 +124,15 @@ def resolve_and_check(host: str, port: int,
 class _TextExtractor(HTMLParser):
     """HTML to text. Script and style are dropped; noscript is kept
     (nothing here executes JavaScript, so noscript is what a reader
-    would see). Block tags break lines; entities are unescaped."""
+    would see). Block tags break lines, table and definition cells are
+    tab-separated; entities are unescaped."""
 
     _BLOCKS = {"p", "div", "br", "h1", "h2", "h3", "h4", "h5", "h6",
                "li", "ul", "ol", "tr", "table", "section", "article",
                "header", "footer", "title"}
+    # Cells separate inline: <td>27.0.0</td><td>April 2027</td> must not
+    # extract as "27.0.0April 2027" (B4 N1).
+    _CELLS = {"td", "th", "dt", "dd"}
 
     def __init__(self):
         super().__init__(convert_charrefs=True)
@@ -140,6 +144,8 @@ class _TextExtractor(HTMLParser):
             self._skip += 1
         elif tag in self._BLOCKS:
             self._parts.append("\n")
+        elif tag in self._CELLS:
+            self._parts.append("\t")
 
     def handle_endtag(self, tag):
         if tag in ("script", "style") and self._skip:

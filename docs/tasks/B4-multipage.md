@@ -130,7 +130,13 @@ measure").
   `support=error` invalid, as run mode does since M3.
 - **N1 to N4** (#120): table-cell separators, plants from snapshots,
   fence-tolerant research replies, reader replies receipted. Added
-  2026-12-23 after runs 1 and 2.
+  2026-12-23 after runs 1 and 2. Fixed 2026-12-24: cells extract
+  tab-separated (new snapshots only; stored snapshots are unchanged,
+  and the frozen `quote_must_contain` still matches because plant
+  matching ignores whitespace); plants materialize from the brief's own
+  fetched snapshots; `parse_research_reply` takes a fenced block or the
+  first JSON object; reader and analyst replies are receipted
+  (`reply_received`, text capped at 2,000 characters).
 - **D3-context gate** (ADR-003 amendment, 2026-12-23): B4 run 3 runs
   on whichever support version the replay gate selects, and only after
   the gate has run.

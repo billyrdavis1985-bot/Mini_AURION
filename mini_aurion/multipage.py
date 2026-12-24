@@ -66,6 +66,26 @@ CANNOT_VERIFY.
 ANALYST_TYPES = ("assessment", "forecast")
 
 
+REPLY_RECEIPT_CHARS = 2000
+
+
+def receipt_reply(orc, task_id: str, *, stage: str, author: str,
+                  text: str, attempt: int, error, page: str = "") -> None:
+    """Keep a reader's or the analyst's final reply text, capped, as
+    synthesis replies are (B4 N4): an unparseable reply is otherwise
+    gone, and the run cannot say whether it was fenced JSON, prose or a
+    refusal."""
+    text = str(text or "")
+    detail = {"stage": stage, "author": author, "attempt": attempt,
+              "parsed": error is None, "error": error or "",
+              "text": text[:REPLY_RECEIPT_CHARS], "text_chars": len(text)}
+    if page:
+        detail["page"] = page
+    orc.receipts.append(agent_id=orc.agent_id, task_id=task_id,
+                        action="reply_received", detail=detail,
+                        outcome="ok")
+
+
 def reader_brief(question: str, url: str) -> str:
     """The single-page instruction: the question, one named page, and
     the fence. Versioned by READER_BRIEF_VERSION."""
@@ -207,6 +227,8 @@ class MultiPageRun:
                        error=f"reader escalated: {message.claim}"[:300])
             return out
         findings, error = parse_research_reply(message.claim)
+        receipt_reply(orc, self.task_id, stage="read", author=reader.agent_id,
+                      text=message.claim, attempt=1, error=error, page=url)
         if error is not None:
             if orc._messages_spent() >= orc.message_budget:
                 out.update(status="escalated",
@@ -220,6 +242,9 @@ class MultiPageRun:
                            error=f"reader escalated: {message.claim}"[:300])
                 return out
             findings, error = parse_research_reply(message.claim)
+            receipt_reply(orc, self.task_id, stage="read",
+                          author=reader.agent_id, text=message.claim,
+                          attempt=2, error=error, page=url)
             if error is not None:
                 out.update(status="escalated",
                            error=f"findings unparseable: {error}")
@@ -302,6 +327,9 @@ class MultiPageRun:
             if text.strip().startswith("CANNOT_VERIFY"):
                 return [], "analyst escalated: CANNOT_VERIFY"
             findings, error = parse_research_reply(text)
+            receipt_reply(orc, self.task_id, stage="analyze",
+                          author=ANALYST_ID, text=text, attempt=attempt,
+                          error=error)
             if error is None:
                 break
             if attempt == 2 or orc._messages_spent() >= orc.message_budget:
