@@ -2,6 +2,9 @@
 
 Usage (from the operator's own PowerShell, keys set in that shell):
   python eval/demo_b4.py --runner <clean worktree of main> --out <new dir> [--dry-only]
+  python eval/demo_b4.py --runner <...> --out <earlier run dir> --resume same,base
+    (re-runs only the named stages of an earlier run, on its brief and
+    materialized plants; files of finished stages are never touched)
 
 Stages, each with its own cap (total $3.00), each writing its own files
 under --out so a later failure never loses an earlier stage:
@@ -164,14 +167,46 @@ def materialize(runner: Path, out: Path) -> int:
 
 
 def main() -> int:
+    # Windows consoles default to cp1252: a stage's output can carry
+    # characters it cannot encode (run 2 died on U+FFFD mid-stage).
+    # Console copies may lose characters; the per-stage files keep
+    # them in UTF-8.
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(errors="replace")
+        except (AttributeError, ValueError):
+            pass
     ap = argparse.ArgumentParser()
     ap.add_argument("--runner", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--dry-only", action="store_true")
+    ap.add_argument("--resume", default="",
+                    help="comma list of cross,same,base to re-run in an"
+                         " earlier --out")
     a = ap.parse_args()
     runner = Path(a.runner).resolve()
     out = Path(a.out).resolve()
-    if out.exists() and any(out.iterdir()):
+    resume = [x for x in a.resume.split(",") if x]
+    if resume:
+        bad = [x for x in resume if x not in ("cross", "same", "base")]
+        if bad:
+            print(f"refusing: --resume takes cross,same,base, not {bad}")
+            return 2
+        need = [out / "brief-b4.json"]
+        if set(resume) & {"cross", "same"}:
+            need.append(out / "planted-b4-materialized.json")
+        missing = [str(p) for p in need if not p.exists()]
+        if missing:
+            print(f"refusing: --resume needs {missing}")
+            return 2
+        stage_out = {"cross": "verify-b4-cross.json",
+                     "same": "verify-b4-same.json",
+                     "base": "baseline-b4.json"}
+        done = [x for x in resume if (out / stage_out[x]).exists()]
+        if done:
+            print(f"refusing: {done} already wrote results; never overwritten")
+            return 2
+    elif out.exists() and any(out.iterdir()):
         print(f"refusing: {out} is not empty (results are never overwritten)")
         return 2
     try:
@@ -181,6 +216,8 @@ def main() -> int:
     except ValueError:
         pass
     out.mkdir(parents=True, exist_ok=True)
+    if resume:
+        log(out, f"== resume {resume} on runner {runner}")
     started = time.perf_counter()
     errors = dry(runner, out)
     record(out, "dry", 1 if errors else 0, time.perf_counter() - started)
@@ -194,30 +231,39 @@ def main() -> int:
         return 0
     run_started = time.perf_counter()
     brief = str(out / "brief-b4.json")
-    if run(runner, out, "brief", ["--question", QUESTION, "--pages", *PAGES,
-                                  "--out", brief, "--cap-usd", CAPS["brief"],
-                                  "--routing", "eval/routing-b4.json"]):
+    stages = resume or ["brief", "cross", "same", "base"]
+    if "brief" in stages and run(
+            runner, out, "brief",
+            ["--question", QUESTION, "--pages", *PAGES, "--out", brief,
+             "--cap-usd", CAPS["brief"],
+             "--routing", "eval/routing-b4.json"]):
         return 1
-    started = time.perf_counter()
-    code = materialize(runner, out)
-    record(out, "plant", code, time.perf_counter() - started)
+    if resume:
+        code = 0
+    else:
+        started = time.perf_counter()
+        code = materialize(runner, out)
+        record(out, "plant", code, time.perf_counter() - started)
     if code:
         log(out, "plants void: verify legs skipped; baseline still runs")
     else:
         plants = str(out / "planted-b4-materialized.json")
-        run(runner, out, "cross", ["--verify", brief, "--planted", plants,
+        if "cross" in stages:
+            run(runner, out, "cross", ["--verify", brief, "--planted", plants,
                                    "--tag", "cross", "--out",
                                    str(out / "verify-b4-cross.json"),
                                    "--cap-usd", CAPS["cross"],
                                    "--routing", "eval/routing-b4.json"])
-        run(runner, out, "same", ["--verify", brief, "--planted", plants,
+        if "same" in stages:
+            run(runner, out, "same", ["--verify", brief, "--planted", plants,
                                   "--tag", "same", "--out",
                                   str(out / "verify-b4-same.json"),
                                   "--cap-usd", CAPS["same"],
                                   "--routing", "eval/routing-b4-verify-same.json"])
     base_q = (QUESTION + " Use only these pages: " + ", ".join(PAGES)
               + ". Do not fetch any other page.")
-    run(runner, out, "base", ["--question", base_q, "--out",
+    if "base" in stages:
+        run(runner, out, "base", ["--question", base_q, "--out",
                               str(out / "baseline-b4.json"),
                               "--cap-usd", CAPS["base"],
                               "--routing", "eval/routing-b4.json",
