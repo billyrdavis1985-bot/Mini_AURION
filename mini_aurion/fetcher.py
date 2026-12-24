@@ -138,8 +138,12 @@ class _TextExtractor(HTMLParser):
         super().__init__(convert_charrefs=True)
         self._parts: list[str] = []
         self._skip = 0
+        self._in_title = 0
+        self.title_parts: list[str] = []
 
     def handle_starttag(self, tag, attrs):
+        if tag == "title":
+            self._in_title += 1
         if tag in ("script", "style"):
             self._skip += 1
         elif tag in self._BLOCKS:
@@ -150,25 +154,49 @@ class _TextExtractor(HTMLParser):
     def handle_endtag(self, tag):
         if tag in ("script", "style") and self._skip:
             self._skip -= 1
+        if tag == "title" and self._in_title:
+            self._in_title -= 1
 
     def handle_data(self, data):
         if not self._skip:
             self._parts.append(data)
+            if self._in_title:
+                self.title_parts.append(data)
 
     def text(self) -> str:
         return "".join(self._parts)
 
 
-def html_to_text(body: bytes, content_type: str) -> str:
+MAX_TITLE_CHARS = 200
+
+
+def html_title(body: bytes, content_type: str) -> str:
+    """The page's <title> text, whitespace-collapsed and capped at 200
+    characters; '' for non-HTML or no title. Stored in each snapshot
+    (ADR-003 D3-context C1) so the verifier can see what page a quote
+    came from."""
+    if content_type.split(";")[0].strip().lower() != "text/html":
+        return ""
+    parser = _TextExtractor()
+    parser.feed(_decode(body, content_type))
+    parser.close()
+    return " ".join("".join(parser.title_parts).split())[:MAX_TITLE_CHARS]
+
+
+def _decode(body: bytes, content_type: str) -> str:
     charset = "utf-8"
     for chunk in content_type.split(";")[1:]:
         name, _, value = chunk.partition("=")
         if name.strip().lower() == "charset" and value.strip():
             charset = value.strip().strip("\"'")[:40] or "utf-8"
     try:
-        page = body.decode(charset, errors="replace")
+        return body.decode(charset, errors="replace")
     except (LookupError, ValueError):
-        page = body.decode("utf-8", errors="replace")
+        return body.decode("utf-8", errors="replace")
+
+
+def html_to_text(body: bytes, content_type: str) -> str:
+    page = _decode(body, content_type)
     if content_type.split(";")[0].strip().lower() == "text/html":
         parser = _TextExtractor()
         parser.feed(page)
@@ -340,16 +368,20 @@ def fetch_page(url: str, *, timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS,
                                    max_text_chars)
         return {"final_url": current, "status": status,
                 "content_type": content_type,
+                "title": html_title(body, content_type),
                 "text": text, "truncated": truncated}
     raise FetchError("FETCH_TOO_MANY_REDIRECTS",
                      f"more than {max_redirects} redirects")
 
 
 def write_snapshot(snapshot_dir, *, url: str, final_url: str,
-                   status: int, content_type: str, text: str) -> tuple:
+                   status: int, content_type: str, text: str,
+                   title: str = "") -> tuple:
     """Store the page content-addressed. Returns (hash, path). The same
     bytes always land at the same path, so a re-fetch that changed
-    nothing costs one file, and a quote's hash names immutable bytes."""
+    nothing costs one file, and a quote's hash names immutable bytes.
+    A title is stored only when the page has one, so snapshots written
+    before the field existed keep their shape."""
     snapshot = {
         "url": url,
         "final_url": final_url,
@@ -358,6 +390,8 @@ def write_snapshot(snapshot_dir, *, url: str, final_url: str,
         "content_type": content_type,
         "text": text,
     }
+    if title:
+        snapshot["title"] = title[:MAX_TITLE_CHARS]
     canonical = json.dumps(snapshot, sort_keys=True,
                            separators=(",", ":")).encode("utf-8")
     digest = hashlib.sha256(canonical).hexdigest()
@@ -386,7 +420,7 @@ def fetch_url(url: str, *, snapshot_dir,
     digest, _ = write_snapshot(
         snapshot_dir, url=url, final_url=page["final_url"],
         status=page["status"], content_type=page["content_type"],
-        text=page["text"])
+        text=page["text"], title=page.get("title", ""))
     return {"text": page["text"], "snapshot": digest,
             "final_url": page["final_url"], "status": page["status"],
             "content_type": page["content_type"],

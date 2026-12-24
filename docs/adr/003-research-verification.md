@@ -323,6 +323,16 @@ on Meta and a few cents on DeepSeek. Cap the gate at $1.00.
 
 All $0 to build. Only the gate itself is live.
 
+**Build status (2026-12-24):** items 1 to 6 built, $0, no live call.
+`mini_aurion/research.py` (`evidence_context`, `support_context`, v2
+prompts), `Orchestrator.check_support(..., evidence=)` with
+`support_version` (v1 default), `eval/run_research.py
+--support-version`, `eval/d3-context-injection.json` (frozen plant) and
+`eval/d3_gate.py` (items, label sheet, check, run, score). Operator
+steps are in `docs/demos/D3-context-gate.md`. Note: snapshots from B4
+runs 1 and 2 and the B2 brief predate the title field, so their context
+carries URL and window but no title; the injection plant has one.
+
 ### Alternatives considered
 
 - **Reader brief v2 (self-naming quotes).** Tried in run 2; 4 of 5 PEP
