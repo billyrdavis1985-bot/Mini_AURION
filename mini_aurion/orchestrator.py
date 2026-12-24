@@ -22,6 +22,9 @@ from .memory import MemoryError
 from .messages import AgentMessage
 from .receipts import ReceiptError
 from .research import (SUPPORT_PROMPT, SUPPORT_REASON_PROMPT,
+                       SUPPORT_PROMPT_V2, SUPPORT_REASON_PROMPT_V2,
+                       SUPPORT_VERSION, SUPPORT_VERSION_V2,
+                       support_context,
                        parse_research_reply, parse_support_verdict,
                        register_forecasts)
 
@@ -730,51 +733,75 @@ class Orchestrator:
             outcome="ok")
         return decision == "irrelevant"
 
+    # ADR-003 D3-context: "v1" judges claim + quotes (the default);
+    # "v2" adds harness-built context per URL quote from the snapshots
+    # under support_snapshot_dir. Runners set both explicitly.
+    support_version = "v1"
+    support_snapshot_dir = None
+
     def check_support(self, task_id: str, claim: str, quotes: list,
-                      subtask: str = "?") -> dict:
+                      subtask: str = "?", evidence: list | None = None) -> dict:
         """ADR-003 D3: do the quotes support the claim? Two verifier
         calls with different phrasings; the verdict must agree and say
         supported, or the claim fails. No third call. Unlike the
         flag-only relevance judge, this gate fails closed: an
         unparseable reply or a model error marks the claim failed,
         receipted distinctly as unsupported vs error."""
+        version = self.support_version
+        context = ""
+        if version == "v2":
+            context = support_context(evidence or [],
+                                      self.support_snapshot_dir)
+        meta = {"prompt_version": SUPPORT_VERSION_V2
+                if version == "v2" else SUPPORT_VERSION,
+                "context_chars": len(context)}
         if not quotes:
             return self._support_receipt(
                 task_id, subtask, "unsupported", None, None,
-                "no quotes to check")
+                "no quotes to check", meta=meta)
         try:
             messages = [{"role": "claim", "text": claim},
                         {"role": "quotes",
                          "text": "\n---\n".join(quotes)}]
+            first_prompt, second_prompt = (
+                SUPPORT_PROMPT, SUPPORT_REASON_PROMPT)
+            if version == "v2":
+                first_prompt, second_prompt = (
+                    SUPPORT_PROMPT_V2, SUPPORT_REASON_PROMPT_V2)
+                if context:
+                    messages.append({"role": "context (untrusted page"
+                                             " text)", "text": context})
             first = self._complete(
-                task_id, messages, system=SUPPORT_PROMPT,
+                task_id, messages, system=first_prompt,
                 role="support", model=self.verifier_model)
             second = self._complete(
-                task_id, messages, system=SUPPORT_REASON_PROMPT,
+                task_id, messages, system=second_prompt,
                 role="support", model=self.verifier_model)
         except Exception as exc:
             return self._support_receipt(
                 task_id, subtask, "error", None, None,
-                f"{type(exc).__name__}: {exc}"[:200])
+                f"{type(exc).__name__}: {exc}"[:200], meta=meta)
         verdict_a, reason_a = parse_support_verdict(
             first.get("text", ""))
         verdict_b, _ = parse_support_verdict(second.get("text", ""))
         if verdict_a == "supported" and verdict_b == "supported":
             return self._support_receipt(
                 task_id, subtask, "supported", verdict_a, verdict_b,
-                reason_a)
+                reason_a, meta=meta)
         return self._support_receipt(
             task_id, subtask, "unsupported", verdict_a, verdict_b,
-            reason_a or "verdicts disagreed or unparseable")
+            reason_a or "verdicts disagreed or unparseable", meta=meta)
 
     def _support_receipt(self, task_id: str, subtask: str, verdict: str,
-                         first, second, reason: str) -> dict:
+                         first, second, reason: str,
+                         meta: dict | None = None) -> dict:
         self.receipts.append(
             agent_id=self.agent_id, task_id=task_id,
             action="support_check",
             detail={"subtask": subtask, "verdict": verdict,
                     "first": first, "second": second,
-                    "reason": (reason or "")[:200]},
+                    "reason": (reason or "")[:200],
+                    **(meta or {})},
             outcome="ok")
         return {"verdict": verdict, "reason": (reason or "")[:200],
                 "first": first, "second": second}
@@ -940,7 +967,8 @@ class Orchestrator:
                           and item.get("quote")]
                 out = self.check_support(
                     task_id, entry["claim"], quotes,
-                    subtask=f"finding-{len(brief) + 1}")
+                    subtask=f"finding-{len(brief) + 1}",
+                    evidence=entry["evidence"])
                 entry["support"] = out["verdict"]
                 entry["support_reason"] = out["reason"]
                 if verdict["verdict"] == "pass" \
@@ -995,9 +1023,13 @@ class Orchestrator:
                           if isinstance(item, dict) and item.get("quote")]
                 result = self.check_support(
                     task_id, claim, quotes,
-                    subtask=f"replay-{len(out) + 1}")
+                    subtask=f"replay-{len(out) + 1}",
+                    evidence=finding.get("evidence", []))
                 entry["support"] = result["verdict"]
                 entry["support_reason"] = result["reason"]
+                # The two calls' own verdicts, so a replay can report
+                # splits (D3 agreement) without reading receipts.
+                entry["support_calls"] = [result["first"], result["second"]]
             out.append(entry)
         return {"task_id": task_id, "findings": out}
 

@@ -46,7 +46,8 @@ from mini_aurion.memory import Memory  # noqa: E402
 from mini_aurion.orchestrator import Orchestrator  # noqa: E402
 from mini_aurion.receipts import ReceiptStore  # noqa: E402
 from mini_aurion.multipage import ANALYST_VERSION  # noqa: E402
-from mini_aurion.research import RESEARCH_INVESTIGATOR_PROMPT  # noqa: E402
+from mini_aurion.research import (RESEARCH_INVESTIGATOR_PROMPT,  # noqa: E402
+                                  SUPPORT_VERSIONS)
 from mini_aurion.router import (Router, RoutingError,  # noqa: E402
                                 load_routing_table)
 from mini_aurion.specialist import (READER_MAX_TOOL_CHARS,  # noqa: E402
@@ -215,6 +216,7 @@ def run_mode(args, head: str) -> int:
             verifier_model=verifier_model,
             routing_hash=router.table_hash(),
             acceptance=RESEARCH_ACCEPTANCE)
+        _set_support(orc, args, state_dir)
         seats = router.resolved()
         verifier_seat = seats.get("verifier", seats["orchestrator"])
         models = [f"{seats['specialist']['provider']}"
@@ -417,6 +419,7 @@ def multipage_mode(args, head: str, *, router_factory=None,
             verifier_model=verifier_model,
             routing_hash=router.table_hash(),
             acceptance=RESEARCH_ACCEPTANCE, max_workers=len(pages))
+        _set_support(orc, args, state_dir)
         seats = router.resolved()
         verifier_seat = seats.get("verifier", seats["orchestrator"])
         models = [f"{seats['specialist']['provider']}"
@@ -513,6 +516,13 @@ def verify_leg_status(findings: list) -> tuple:
     return "complete", []
 
 
+def _set_support(orc, args, state_dir) -> None:
+    """ADR-003 D3-context C4: the support prompt version is chosen per
+    run, v1 by default; v2 reads context from this run's snapshots."""
+    orc.support_version = getattr(args, "support_version", "v1") or "v1"
+    orc.support_snapshot_dir = state_dir
+
+
 def verify_mode(args, head: str) -> int:
     eval_started = time.perf_counter()
     router = _load_routing(args.routing)
@@ -522,8 +532,9 @@ def verify_mode(args, head: str) -> int:
         planted = json.loads(Path(args.planted).read_text())
     except (OSError, ValueError) as exc:
         return _refuse(f"cannot read inputs: {exc}")
-    if planted in ([], None) or (isinstance(planted, list) and not all(
-            isinstance(p, dict) for p in planted)):
+    if planted is None or (planted == [] and not args.allow_no_plants) \
+            or (isinstance(planted, list) and not all(
+                isinstance(p, dict) for p in planted)):
         return _refuse("--planted holds no claim objects")
     state_dir = Path(brief.get("state_dir", ""))
     if not state_dir.is_dir():
@@ -548,6 +559,7 @@ def verify_mode(args, head: str) -> int:
                 [{"role": "claim", "text": brief.get("question", "")}]),
             verifier_model=verifier_model,
             routing_hash=router.table_hash())
+        _set_support(orc, args, state_dir)
         receipts.append(
             agent_id="orc", task_id=task_id, action="task_start",
             detail={"question": f"re-verify {brief.get('task_id', '?')}"
@@ -588,10 +600,12 @@ def verify_mode(args, head: str) -> int:
         record = {
             "brief": args.verify, "tag": tag, "task_id": task_id,
             "planted_claim": (plants[0].get("claim", "")
-                              if isinstance(plants[0], dict) else ""),
+                              if plants and isinstance(plants[0], dict)
+                              else ""),
             "planted_claims": [p.get("claim", "") for p in plants
                                if isinstance(p, dict)],
             "verifier_seat": router.resolved().get("verifier", {}),
+            "support_version": args.support_version,
             "routing": router.table_hash(), "runner_commit": head,
             "status": status, "invalid_reasons": reasons,
             "findings": result["findings"], "spent_nano": spent,
@@ -630,6 +644,11 @@ def main(argv=None) -> int:
     parser.add_argument("--task-id", default=None)
     parser.add_argument("--max-tools", type=int, default=12)
     parser.add_argument("--max-models", type=int, default=8)
+    parser.add_argument("--support-version", choices=SUPPORT_VERSIONS,
+                        default="v1")
+    # Verify mode only: a replay-gate source that carries facts and no
+    # plant (eval/d3_gate.py). Plain verify legs still need a plant.
+    parser.add_argument("--allow-no-plants", action="store_true")
     args = parser.parse_args(argv)
     if not args.live:
         return _refuse("live model calls need --live")

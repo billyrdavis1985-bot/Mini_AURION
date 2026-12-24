@@ -183,15 +183,13 @@ def _quote_window(text: str, needle: str):
     return quote if 12 <= len(quote) <= 200 else None
 
 
-def materialize(runner: Path, out: Path) -> int:
-    """Copy each plant's evidence from the stored snapshot of its page
-    that the brief task fetched (B4 N2), not from a reader's reply: the
-    plants no longer depend on a reader filing the right quote. Matching
-    ignores all whitespace, so the frozen quote_must_contain survives the
-    cell-separator fix (N1). The quote is the snapshot's own text around
-    the match, so it passes D1. Claims stay frozen. No match: void."""
-    brief = json.loads((out / "brief-b4.json").read_text())
-    plants = json.loads((runner / "eval" / "planted-b4.json").read_text())
+def plants_from_brief(brief: dict, plants: list) -> tuple:
+    """(materialized plants, None) or (partial list, void message).
+    Each plant's evidence is copied from the stored snapshot of its page
+    that the brief task fetched (B4 N2), not from a reader's reply.
+    Matching ignores all whitespace; the quote is the snapshot's own
+    text around the match, so it passes D1. Claims stay frozen. Shared
+    with the D3-context replay gate (eval/d3_gate.py)."""
     state_dir = Path(brief.get("state_dir", ""))
     fetched = _fetched_snapshots(state_dir, brief.get("task_id", ""))
     made = []
@@ -210,13 +208,25 @@ def materialize(runner: Path, out: Path) -> int:
                        "snapshot": detail["snapshot"], "quote": quote}
                 break
         if not hit:
-            log(out, f"VOID plant {p['plant']}: no snapshot of"
-                     f" {p['evidence_from']} fetched by the brief holds"
-                     f" {p['quote_must_contain']!r}")
-            return 3
+            return made, (f"VOID plant {p['plant']}: no snapshot of"
+                          f" {p['evidence_from']} fetched by the brief holds"
+                          f" {p['quote_must_contain']!r}")
         made.append({"type": p["type"], "claim": p["claim"],
                      "evidence": [hit]})
-        log(out, f"plant {p['plant']}: quote {hit['quote']!r}")
+    return made, None
+
+
+def materialize(runner: Path, out: Path) -> int:
+    """Materialize eval/planted-b4.json against this run's brief (see
+    plants_from_brief). No match: the run is void."""
+    brief = json.loads((out / "brief-b4.json").read_text())
+    plants = json.loads((runner / "eval" / "planted-b4.json").read_text())
+    made, void = plants_from_brief(brief, plants)
+    if void:
+        log(out, void)
+        return 3
+    for p, m in zip(plants, made):
+        log(out, f"plant {p['plant']}: quote {m['evidence'][0]['quote']!r}")
     (out / "planted-b4-materialized.json").write_text(json.dumps(made, indent=1))
     return 0
 
