@@ -423,3 +423,36 @@ kept (OPERATIONS section 7).
 - **Lesson (agents):** F16's lesson held. The shape was never
   the problem; the input was. A receipt of the raw reply made
   this run readable in minutes.
+
+## F18. The builder seat changed model mid-project
+
+- **Tried:** the Builder seat moved from Muse Spark (Meta), which built
+  F1, F7 and B1 to M7 plus synth-JSON PR1 and PR2 (last commit
+  2026-11-22), to Claude working in the operator's project sessions
+  (first commit 2026-12-19). Not planned as an experiment; recorded at
+  the operator's decision of 2026-12-27 to keep it (OPERATIONS v0.6).
+  Same rules throughout: VISION.md, the PR template, findings as
+  expected-failure tests.
+- **Result (Claude builder, 2026-12-19 to 2026-12-24):** 12 merged
+  PRs: B4 PR1 to PR3 (#111 to #113), synth-JSON PR3 refused and synth
+  v2 passed at the section 7 gate (#114, #116, #117), reservation
+  sizing (#115), B4 freeze, runs 1 and 2 and the pre-gate run recorded
+  as they fell out (#118, #119, #122), the four reviewer findings fixed
+  in one PR (#123) and the D3-context gate tooling with no live calls
+  (#124). It stopped where the review note said to stop: no B4 run 3
+  before the gate.
+- **Cost:** nothing beyond each milestone's recorded live spend; the
+  seat change itself cost one operator decision.
+- **What this does not show:** which builder is better. The two worked
+  on different milestones, and from 2026-12-19 builder and reviewer
+  are the same model family, so a shared blind spot would pass both
+  (the reasoning behind ADR-003's cross-provider verifier, applied to
+  the humans' side of the loop). The separation in OPERATIONS section
+  10 (separate sessions, no self-review, operator review of the
+  reviewer's own PRs) reduces this; it does not remove it.
+- **Lesson (pipeline):** the role records lagged the practice by
+  three weeks: section 10 still named Spark, and a builder note was
+  addressed to a seat no one held. Seat changes get an OPERATIONS
+  line the day they happen. To test the blind-spot risk rather than
+  assume it, a periodic review by a different provider on a
+  milestone's merged diff is the cheap probe (not scheduled).
