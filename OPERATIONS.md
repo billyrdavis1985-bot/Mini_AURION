@@ -144,12 +144,16 @@ instructions.
 
 - **Operator (Billy):** merge gate, spend caps, promotions, kill switch, final
   word on scope. Only human who can move a capability up a stage. **[honor]**
-- **Builder (Spark):** implements on branches, writes tests + docs, reports
+- **Builder (Claude, in the operator's project sessions; Spark until
+  2026-11-22):** implements on branches, writes tests + docs, reports
   honestly. Never merges, never spends beyond the milestone cap, never touches
-  credentials. **[review]** — drafted by the Builder, separately approved by
-  the operator 2026-11-08 (see change log).
+  credentials. **[review]** — text drafted by the first Builder, approved by
+  the operator 2026-11-08; seat changed in v0.6 (see change log).
 - **Reviewer:** checks diffs and eval evidence before merge. Scores catches,
-  not agreement. **[review]**
+  not agreement. Works in a session separate from the Builder's and never
+  reviews a change it wrote; what the Reviewer writes itself (findings as
+  tests, specs, ADR amendments) is reviewed by the operator at merge.
+  **[review]**
 - **Agents (runtime):** operate within stage bounds. Escalate (`can't verify`)
   instead of guessing. Escalation is success, not failure. **[code]**
 
@@ -203,3 +207,11 @@ can evolve; the evolution is itself governed. **[review]**
   gate, done-means-accepted, receipted contract hash and criterion
   results, drift measures. Implemented in M4a. Approved by the operator
   2026-11-10.
+- v0.6 (2026-12-27): section 10 records the Builder seat as it is: Claude,
+  working in the operator's project sessions, since 2026-12-19 (B4 PR1, #111);
+  the last Spark commit was 2026-11-22 (synth-JSON PR2). Builder and Reviewer
+  are now the same model family, so the Reviewer line adds the separation
+  that keeps review independent: separate sessions, no self-review, the
+  Reviewer's own changes reviewed by the operator. EXPERIMENTS F18. Approved
+  by the operator 2026-12-27 (option A, in the reviewer session); this line
+  merges with that approval.
