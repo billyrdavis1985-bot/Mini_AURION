@@ -75,3 +75,14 @@ Prints the four decision-rule lines and `GATE PASS`, `FAIL` or
 `INVALID` (any verifier outage, missing leg or output that does not
 match the items), and writes `score.json`. Record the result here and in
 `docs/demos/B4.md`; B4 run 3 runs on the version the gate selects.
+
+## Record
+
+- **Items (2026-12-24):** made on runner c7f9f2c, with `--b2-original-state`.
+  - Items file: `items.json`, sha256 469cd090871d…, in `E:\App_Cache\d3-gate\items-20261224-172308` on the operator's PC.
+  - 23 facts (B4 run 1: 14, run 2: 8, B2 reconstructed: 1) and 4 plants. No plant was void.
+- **Labels (2026-12-28):** Billy Davis labelled all 23 facts from the sheet.
+  - 21 are supported. Sheet #6 and #10 (both B4 run 1) are unsupported.
+  - Committed as `eval/d3-context-labels.json`, byte-identical to the PC's `labels-billy.json` (sha256 1eb33c036f67…).
+  - `check_labels` passes.
+- **Gate run:** not run yet. It needs the operator's separate go-ahead ($1.00 cap).
