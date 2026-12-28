@@ -1,0 +1,32 @@
+{
+ "_note": "Labels by a person, frozen before any replay (ADR-003 D3-context). Commit as eval/d3-context-labels.json.",
+ "labeller": "Billy Davis",
+ "items_sha256": "469cd090871d1eb9582fe32862a90176ea2f0c913e6b7d0a1a78e21b3410f1eb",
+ "labels": {
+  "b4-run1:fact:b97c8860d2f1": "supported",
+  "b4-run1:fact:bd85301c38e5": "supported",
+  "b4-run1:fact:1db44aeb80f9": "supported",
+  "b4-run1:fact:75f51dba3b3b": "supported",
+  "b4-run1:fact:bf29267eab80": "supported",
+  "b4-run1:fact:3344544c7edb": "unsupported",
+  "b4-run1:fact:8ab38cfbce6f": "supported",
+  "b4-run1:fact:50c3d7ad6653": "supported",
+  "b4-run1:fact:a8a142d5bd43": "supported",
+  "b4-run1:fact:952a173b2426": "unsupported",
+  "b4-run1:fact:1858af40d8d2": "supported",
+  "b4-run1:fact:34226485774d": "supported",
+  "b4-run1:fact:85266009dced": "supported",
+  "b4-run1:fact:c21b267bc4fa": "supported",
+  "b4-run2:fact:68317555f168": "supported",
+  "b4-run2:fact:6bdba532b268": "supported",
+  "b4-run2:fact:0adbaf7ed16e": "supported",
+  "b4-run2:fact:4a10b65e6c73": "supported",
+  "b4-run2:fact:40b886615add": "supported",
+  "b4-run2:fact:e6b84d0345d5": "supported",
+  "b4-run2:fact:84f34b12d5e5": "supported",
+  "b4-run2:fact:54d3545f4dba": "supported",
+  "b2-frozen:fact:abbfe3008173": "supported"
+ },
+ "labelled_at": "2026-12-28T23:03:08Z",
+ "source": "Billy's S/U list in the B4 project thread, by label-sheet number (15, 16, 26, 27 are plants)"
+}
