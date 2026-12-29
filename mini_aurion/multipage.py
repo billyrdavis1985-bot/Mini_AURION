@@ -29,7 +29,7 @@ from .memory import MemoryError
 from .messages import AgentMessage
 from .research import parse_research_reply
 
-READER_BRIEF_VERSION = "m0.mini-aurion-reader-brief.v2"
+READER_BRIEF_VERSION = "m0.mini-aurion-reader-brief.v3"
 
 ANALYST_VERSION = "m0.mini-aurion-analyst.v1"
 
@@ -100,8 +100,18 @@ def reader_brief(question: str, url: str) -> str:
             " same page that names the subject, such as its title or a"
             " heading. State only what the quoted words say. Do not"
             " attribute a claim to the page or its author (\"the page"
-            " states\", \"the PEP schedules\"), and do not claim what the"
-            " page leaves out.")
+            " states\", \"the PEP schedules\").\n\n"
+            # v3 (D3-context gate, EXPERIMENTS F19): six of the eight
+            # facts still flagged asserted a page detail that sat
+            # outside their quotes, and one claimed an absence.
+            "Every name, number, date, status or relation in a claim must"
+            " appear inside one of its quotes. If a detail is not in a"
+            " quote, add a quote that holds it or leave it out of the"
+            " claim; what you saw elsewhere on the page does not count."
+            " File one fact per finding: split a claim that joins several"
+            " page details into separate findings. Never claim that the"
+            " page leaves something out or does not mention something:"
+            " no quote can show an absence.")
 
 
 def render_note(note: dict, page: str) -> str:

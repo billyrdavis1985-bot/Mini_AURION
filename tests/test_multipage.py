@@ -302,6 +302,18 @@ class MultiPageTests(unittest.TestCase):
         self.assertIn("Do not attribute a claim to the page", brief)
         self.assertIn(f"Read exactly one page: {A}", brief)
 
+    def test_reader_brief_v3_asks_every_claim_detail_to_be_quoted(self):
+        # D3-context gate (F19): flagged facts asserted page details
+        # outside their quotes, joined several details, or claimed an
+        # absence.
+        from mini_aurion.multipage import READER_BRIEF_VERSION
+        self.assertEqual(READER_BRIEF_VERSION,
+                         "m0.mini-aurion-reader-brief.v3")
+        brief = reader_brief(QUESTION, A)
+        self.assertIn("must appear inside one of its quotes", brief)
+        self.assertIn("one fact per finding", brief)
+        self.assertIn("no quote can show an absence", brief)
+
     # ---- gates -------------------------------------------------------
 
     def test_reader_citing_another_page_is_fenced(self):
