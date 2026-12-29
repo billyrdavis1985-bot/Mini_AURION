@@ -308,11 +308,42 @@ class MultiPageTests(unittest.TestCase):
         # absence.
         from mini_aurion.multipage import READER_BRIEF_VERSION
         self.assertEqual(READER_BRIEF_VERSION,
-                         "m0.mini-aurion-reader-brief.v3")
+                         "m0.mini-aurion-reader-brief.v4")
         brief = reader_brief(QUESTION, A)
         self.assertIn("must appear inside one of its quotes", brief)
         self.assertIn("one fact per finding", brief)
         self.assertIn("no quote can show an absence", brief)
+
+    def test_reader_brief_v4_expects_partial_answers(self):
+        # B4 run 3: one-product pages' readers escalated on a
+        # three-product question.
+        brief = reader_brief(QUESTION, A)
+        self.assertIn("Answer only the part this page covers", brief)
+        self.assertIn("CANNOT_VERIFY only if the page says nothing", brief)
+
+    def test_an_escalating_reader_reply_is_kept_in_the_receipts(self):
+        # B4 run 3: escalations returned before receipt_reply, so a bare
+        # CANNOT_VERIFY and an empty reply were indistinguishable.
+        orc, readers = self.build()
+        readers[1] = self.reader(2, B, script=[
+            {"text": "", "tool_calls": [
+                {"tool": "fetch_url", "args": {"url": B}}]},
+            {"text": "CANNOT_VERIFY"}])
+        out = self.run_mp(orc, readers)
+        page_b = [p for p in out["pages"] if p["page"] == B][0]
+        self.assertEqual(page_b["status"], "escalated")
+        answers = [r["detail"] for r in self.receipts("model_call")
+                   if r["agent_id"] == "reader-2"
+                   and r["detail"]["finish"] == "answer"]
+        self.assertEqual(len(answers), 1)
+        self.assertEqual(answers[0]["text"], "CANNOT_VERIFY")
+        self.assertEqual(answers[0]["text_chars"], 13)
+
+    def test_analyst_prompt_asks_for_a_subject_naming_quote(self):
+        from mini_aurion.multipage import ANALYST_PROMPT
+        self.assertEqual(ANALYST_VERSION, "m0.mini-aurion-analyst.v2")
+        self.assertIn("a quote that names", ANALYST_PROMPT)
+        self.assertIn("its subject", ANALYST_PROMPT)
 
     # ---- gates -------------------------------------------------------
 
