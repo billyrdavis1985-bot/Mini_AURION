@@ -218,6 +218,19 @@ class SupportVersions(unittest.TestCase):
         self.assertEqual(detail["prompt_version"], SUPPORT_VERSION_V2)
         self.assertEqual(detail["context_chars"], len(ctx))
 
+    def test_both_support_replies_are_receipted_capped(self):
+        orc, verifier = self.build()
+        verifier.script = [{"text": "maybe " * 500},
+                           {"text": "It matches.\nSUPPORTED"}]
+        out = orc.check_support("t", "c", ["q"], evidence=[])
+        self.assertEqual(out["verdict"], "unsupported")
+        detail = self.receipt()
+        self.assertIsNone(detail["first"])
+        self.assertEqual(len(detail["first_text"]), 2000)
+        self.assertEqual(detail["first_chars"], 3000)
+        self.assertEqual(detail["second_text"], "It matches.\nSUPPORTED")
+        self.assertEqual(detail["second_chars"], 21)
+
     def test_v2_without_findable_context_still_judges_the_quotes(self):
         orc, verifier = self.build("v2")
         orc.check_support("t", "c", ["q"], evidence=[])

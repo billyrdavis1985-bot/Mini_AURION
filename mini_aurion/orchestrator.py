@@ -63,6 +63,7 @@ match a note's citation fails verification.
 # A raw synthesis reply is receipted up to this many chars, so a
 # failed gate shows what the model sent without bloating the chain.
 SYNTH_RECEIPT_CHARS = 2000
+SUPPORT_RECEIPT_CHARS = 2000
 
 
 def render_synth_note(note: dict) -> str:
@@ -781,6 +782,12 @@ class Orchestrator:
             return self._support_receipt(
                 task_id, subtask, "error", None, None,
                 f"{type(exc).__name__}: {exc}"[:200], meta=meta)
+        # Both replies ride the receipt (capped, like synthesis_reply),
+        # so an unparseable verdict can be read afterwards (F19 #7).
+        for name, reply in (("first", first), ("second", second)):
+            text = str((reply or {}).get("text", "") or "")
+            meta[f"{name}_text"] = text[:SUPPORT_RECEIPT_CHARS]
+            meta[f"{name}_chars"] = len(text)
         verdict_a, reason_a = parse_support_verdict(
             first.get("text", ""))
         verdict_b, _ = parse_support_verdict(second.get("text", ""))
