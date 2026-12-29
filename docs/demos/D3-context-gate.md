@@ -85,4 +85,14 @@ match the items), and writes `score.json`. Record the result here and in
   - 21 are supported. Sheet #6 and #10 (both B4 run 1) are unsupported.
   - Committed as `eval/d3-context-labels.json`, byte-identical to the PC's `labels-billy.json` (sha256 1eb33c036f67…).
   - `check_labels` passes.
-- **Gate run:** not run yet. It needs the operator's separate go-ahead ($1.00 cap).
+- **Gate run (2026-12-29, by the operator):** runner 027ea68, labels
+  2c553f8, started 00:50:55Z, 16 legs, all complete, $0.8255.
+  ```
+  1. Plants (v2 flags all 4 on both seats): yes [meta/v1 4/4, meta/v2 4/4, deepseek/v1 4/4, deepseek/v2 4/4]
+  2. No new false clears under v2: yes [0]
+  3. Meta false flags v1 13/21 -> v2 8/21 (needs at most half): NO; DeepSeek v1 13 -> v2 10 (reported)
+  4. Two-call splits: meta/v1 5, meta/v2 2, deepseek/v1 3, deepseek/v2 6
+  GATE FAIL
+  ```
+  The per-fact verdicts and the reasons behind the 8 remaining flags
+  are in EXPERIMENTS F19.

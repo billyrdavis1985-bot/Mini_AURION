@@ -175,6 +175,11 @@ decided by the pre-registered replay gate below, not by merging this
 text. Until the gate passes, the incumbent D3 (support prompt v1, claim
 and quotes only) stays in force.
 
+**Gate result (2026-12-29): FAIL. v2 is not adopted.** Plants were 4/4
+on both seats and there were no new false clears, but Meta false flags
+fell only from 13 to 8 of 21 (the rule needed 6 or fewer). The incumbent
+D3 stays in force. The analysis is in EXPERIMENTS F19.
+
 ### Why
 
 D3 sends the verifier the claim and its quotes only, to keep the

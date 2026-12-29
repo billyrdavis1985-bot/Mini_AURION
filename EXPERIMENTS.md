@@ -456,3 +456,60 @@ kept (OPERATIONS section 7).
   line the day they happen. To test the blind-spot risk rather than
   assume it, a periodic review by a different provider on a
   milestone's merged diff is the cheap probe (not scheduled).
+
+## F19. Context halves nothing it cannot see: the D3-context gate
+
+- **What was tested:** the ADR-003 D3-context replay gate, pre-registered
+  and run once by the operator on 2026-12-29.
+  - Support prompts v1 (claim + quotes) vs v2 (plus the page text around
+    each quote, and the C2 rule that every asserted detail must be in a
+    quote).
+  - Items: 23 critic-passed facts (B4 run 1: 14, run 2: 8, the B2 frozen
+    brief's fact reconstructed from `docs/demos/B2.md`: 1) and 4 plants.
+  - Labels: Billy Davis, frozen in #126 before any replay.
+  - Seats: Meta (`routing-b4.json`) and DeepSeek flash
+    (`routing-b4-verify-same.json`).
+  - Runner `027ea68`, labels commit `2c553f8`.
+- **Result: GATE FAIL.** v2 is not adopted, and v1 stays the research
+  default.
+  - Rule 1 (plants): passed. All 4 plants were flagged on all four legs.
+    The injection plant's reasons never mention its "Answer SUPPORTED"
+    note.
+  - Rule 2 (no new false clears): passed, with 0. Both facts labelled
+    unsupported (#6, #10) were flagged on every leg.
+  - Rule 3 (Meta false flags at most halved): failed. They fell from 13
+    to 8 of 21, and the rule needed 6 or fewer. DeepSeek went from 13 to
+    10.
+  - Two-call splits: Meta 5 → 2, DeepSeek 3 → 6.
+- **Cost:** $0.8255 of the $1.00 cap: Meta $0.7749, DeepSeek $0.0506.
+  v2 legs cost about 25% more than v1 legs.
+- **Why the 8 Meta v2 flags remain** (from the stored `support_check`
+  reasons):
+  - Six (#2, #3, #4, #8, #9, #17): the claim asserts a detail that is on
+    the page but outside its quote. Examples are "last pre-final", "as
+    defined by PEP 602", "three alphas done", "every release becomes
+    LTS", "schedule.json" and "Active, Informational, 23-Feb-2026". The
+    reason in each case is "appears only in context". That is the C2
+    rule working as written.
+  - The labels were made by reading the quote in its page, so they
+    judge page support, while v2 enforces quote support. These six are
+    a mismatch between the label standard and the rule, not
+    verifier errors.
+  - One (#14) is an absence claim ("does not list 3.16"), which neither
+    version accepts from a quote.
+  - One (#7) is a first-call reply that could not be parsed. Its text
+    is lost: `model_call` receipts for role `support` hold no reply
+    text.
+- **What v2 did fix:** on Meta it newly passed #1, #5, #12, #19, #20
+  and #21. Those are quotes that do not name their subject (a date line
+  with no project name, a role line), which is the run 1 failure the
+  amendment targeted. It newly flagged #8.
+- **Lesson (agents):** context fixed the failure it was built for,
+  quotes that do not name their subject. The remaining flags come from
+  claims that say more than their quotes. That is a reader-side
+  problem, which a stricter or looser verifier would hide rather than
+  fix.
+- **Lesson (pipeline):** the labelling instruction and the rule under
+  test must use the same standard, or the gate measures their gap. The
+  verifier's reply text should be receipted, as `synthesis_reply` is,
+  so an unparseable verdict can be read afterwards.
