@@ -191,8 +191,14 @@ class MultiPageRun:
                  for entry in brief if _standing(entry)
                  for e in entry.get("evidence", [])
                  if isinstance(e, dict)}
+        # Verified forecast notes carry their probability to synthesis
+        # (B4 run 6: it cited them and still said none were given).
+        forecasts = {entry["note_id"]: entry for entry in brief
+                     if entry.get("type") == "forecast"
+                     and entry.get("note_id")}
         synthesized, text, evidence, synth_note = orc._synthesize_notes(
-            self.task_id, self.question, notes, cited)
+            self.task_id, self.question, notes, cited,
+            forecasts=forecasts)
         pages_with_notes = {self.page_of_note.get(n["id"])
                             for n in reader_notes}
         analyst_standing = [e for e in analysis if _standing(e)]

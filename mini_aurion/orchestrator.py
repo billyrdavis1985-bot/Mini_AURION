@@ -73,15 +73,49 @@ SYNTH_RECEIPT_CHARS = 2000
 SUPPORT_RECEIPT_CHARS = 2000
 
 
-def render_synth_note(note: dict) -> str:
+def render_synth_note(note: dict, forecast: dict | None = None) -> str:
     """One verified note as the synthesis call sees it: id and text,
     then the citations it was verified on. Without the citations the
-    model has nothing valid to cite (EXPERIMENTS F16)."""
+    model has nothing valid to cite (EXPERIMENTS F16).
+
+    A note filed from a verified forecast also carries a "forecast:"
+    line with its probability and resolution date. The note text is
+    the claim alone, so without this line the synthesis cited forecast
+    notes yet said the notes held no probabilities (B4 run 6)."""
     sources = [{k: src[k] for k in ("kind", "ref", "quote", "snapshot")
                 if src.get(k) is not None}
                for src in note.get("sources", []) if isinstance(src, dict)]
-    return (f"[{note['id']}] {note['text']}\n"
-            f"citations: {json.dumps(sources, ensure_ascii=False)}")
+    out = f"[{note['id']}] {note['text']}\n"
+    line = forecast_line(forecast)
+    if line:
+        out += line + "\n"
+    return out + f"citations: {json.dumps(sources, ensure_ascii=False)}"
+
+
+# Shown only when at least one note carries a forecast line, so the
+# subtask path's synthesis (synth v2, gated in B3) sees no change.
+SYNTH_FORECAST_FORMAT = (
+    "Notes with a \"forecast:\" line were filed from verified forecasts. "
+    "When the question asks for a probability, report the probability "
+    "and resolution date from the forecast line of each forecast note "
+    "you cite, as given. Never invent a probability for a note without "
+    "a forecast line.")
+
+
+def forecast_line(forecast) -> str:
+    """'forecast: probability P, resolves D' from a brief entry, or ''
+    when the entry carries no valid probability."""
+    if not isinstance(forecast, dict):
+        return ""
+    p = forecast.get("probability")
+    if isinstance(p, bool) or not isinstance(p, (int, float)) \
+            or not 0.0 <= p <= 1.0:
+        return ""
+    line = f"forecast: probability {float(p):g}"
+    resolves = forecast.get("resolves_at")
+    if isinstance(resolves, str) and resolves:
+        line += f", resolves {resolves[:40]}"
+    return line
 
 
 NOTE_ID_RE = re.compile(r"mem_[0-9a-f]{16}")
@@ -352,7 +386,7 @@ class Orchestrator:
                             text, evidence, synth_note)
 
     def _synthesize_notes(self, task_id: str, question: str, notes: list,
-                          cited: set) -> tuple:
+                          cited: set, forecasts: dict | None = None) -> tuple:
         """One synthesis call over verified notes, then the code gates:
         note ids outside the set, critic failure, or evidence pointers
         no finding cited all force the fallback. Returns (synthesized,
@@ -362,10 +396,17 @@ class Orchestrator:
         try:
             # Synthesis sees the question, not just the notes: without it
             # the summary drifts and the critic usually sends it to fallback.
+            forecasts = forecasts or {}
+            shown = [n for n in notes
+                     if forecast_line(forecasts.get(n["id"]))]
+            head = [{"role": "format", "text": SYNTH_FORMAT}]
+            if shown:
+                head.append({"role": "format",
+                             "text": SYNTH_FORECAST_FORMAT})
             synthesis = self._complete(
-                task_id, [{"role": "format", "text": SYNTH_FORMAT},
-                          {"role": "question", "text": question}] +
-                [{"role": "note", "text": render_synth_note(n)}
+                task_id, head + [{"role": "question", "text": question}] +
+                [{"role": "note",
+                  "text": render_synth_note(n, forecasts.get(n["id"]))}
                  for n in notes],
                 system=SYNTH_SYSTEM_PROMPT, role="synthesis")
         except _ModelRefused as exc:

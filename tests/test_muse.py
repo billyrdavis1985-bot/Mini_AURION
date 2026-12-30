@@ -169,6 +169,21 @@ class MuseTests(unittest.TestCase):
         self.assertEqual(_call_info_of({"text": "x"}), {})
         self.assertEqual(_call_info_of(None), {})
 
+    def test_forecast_line_renders_only_valid_probabilities(self):
+        from mini_aurion.orchestrator import forecast_line, render_synth_note
+        note = {"id": "mem_0123456789abcdef", "text": "X ships.",
+                "sources": []}
+        self.assertEqual(render_synth_note(note),
+                         "[mem_0123456789abcdef] X ships.\ncitations: []")
+        self.assertIn("\nforecast: probability 0.8, resolves 2027-04-30\n",
+                      render_synth_note(note, {"probability": 0.8,
+                                               "resolves_at": "2027-04-30"}))
+        for bad in (None, {}, {"probability": True},
+                    {"probability": 1.5}, {"probability": "0.5"}):
+            self.assertEqual(forecast_line(bad), "")
+        self.assertEqual(forecast_line({"probability": 1}),
+                         "forecast: probability 1")
+
     def test_system_prompt_override_reaches_the_api(self):
         ScriptedHandler.script.append((200, answer("CANNOT_VERIFY")))
         MuseModel(self.config).complete([{"role": "user", "text": "hi"}], [],
