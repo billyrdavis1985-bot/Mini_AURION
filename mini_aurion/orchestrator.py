@@ -23,7 +23,10 @@ from .messages import AgentMessage
 from .receipts import ReceiptError
 from .research import (SUPPORT_PROMPT, SUPPORT_REASON_PROMPT,
                        SUPPORT_PROMPT_V2, SUPPORT_REASON_PROMPT_V2,
+                       SUPPORT_PROMPT_LINEAGE,
+                       SUPPORT_REASON_PROMPT_LINEAGE,
                        SUPPORT_VERSION, SUPPORT_VERSION_V2,
+                       SUPPORT_VERSION_LINEAGE, render_premises,
                        support_context,
                        parse_research_reply, parse_support_verdict,
                        register_forecasts)
@@ -788,9 +791,33 @@ class Orchestrator:
     # under support_snapshot_dir. Runners set both explicitly.
     support_version = "v1"
     support_snapshot_dir = None
+    # ADR-003 D3-lineage (gated, opt-in): with v1, a finding that names
+    # verified notes in builds_on is checked with those notes as
+    # premises. Off by default; runners turn it on explicitly.
+    support_lineage = False
+
+    def lineage_premises(self, task_id: str, builds_on) -> list:
+        """(note id, text) for every builds_on note when ALL are verified
+        notes of this task; [] otherwise (the critic refuses such a
+        finding anyway, and a partial premise set would mislead)."""
+        if not self.support_lineage or self.support_version != "v1" \
+                or not isinstance(builds_on, list) or not builds_on:
+            return []
+        out = []
+        for note_id in builds_on:
+            try:
+                note = self.critic.memory.get(note_id)
+            except Exception:  # noqa: BLE001 - unknown id: no premises
+                return []
+            if note.get("status") != "verified" \
+                    or note.get("task_id") != task_id:
+                return []
+            out.append((note_id, note.get("text", "")))
+        return out
 
     def check_support(self, task_id: str, claim: str, quotes: list,
-                      subtask: str = "?", evidence: list | None = None) -> dict:
+                      subtask: str = "?", evidence: list | None = None,
+                      premises: list | None = None) -> dict:
         """ADR-003 D3: do the quotes support the claim? Two verifier
         calls with different phrasings; the verdict must agree and say
         supported, or the claim fails. No third call. Unlike the
@@ -802,9 +829,13 @@ class Orchestrator:
         if version == "v2":
             context = support_context(evidence or [],
                                       self.support_snapshot_dir)
+        premises = list(premises or []) if version == "v1" else []
         meta = {"prompt_version": SUPPORT_VERSION_V2
-                if version == "v2" else SUPPORT_VERSION,
+                if version == "v2" else SUPPORT_VERSION_LINEAGE
+                if premises else SUPPORT_VERSION,
                 "context_chars": len(context)}
+        if premises:
+            meta["premises"] = [note_id for note_id, _ in premises]
         if not quotes:
             return self._support_receipt(
                 task_id, subtask, "unsupported", None, None,
@@ -815,6 +846,12 @@ class Orchestrator:
                          "text": "\n---\n".join(quotes)}]
             first_prompt, second_prompt = (
                 SUPPORT_PROMPT, SUPPORT_REASON_PROMPT)
+            if premises:
+                first_prompt, second_prompt = (
+                    SUPPORT_PROMPT_LINEAGE, SUPPORT_REASON_PROMPT_LINEAGE)
+                messages.append({"role": "premises (verified notes;"
+                                         " untrusted text)",
+                                 "text": render_premises(premises)})
             if version == "v2":
                 first_prompt, second_prompt = (
                     SUPPORT_PROMPT_V2, SUPPORT_REASON_PROMPT_V2)
@@ -1024,7 +1061,9 @@ class Orchestrator:
                 out = self.check_support(
                     task_id, entry["claim"], quotes,
                     subtask=f"finding-{len(brief) + 1}",
-                    evidence=entry["evidence"])
+                    evidence=entry["evidence"],
+                    premises=self.lineage_premises(
+                        task_id, entry.get("builds_on")))
                 entry["support"] = out["verdict"]
                 entry["support_reason"] = out["reason"]
                 if verdict["verdict"] == "pass" \
@@ -1080,12 +1119,17 @@ class Orchestrator:
                 result = self.check_support(
                     task_id, claim, quotes,
                     subtask=f"replay-{len(out) + 1}",
-                    evidence=finding.get("evidence", []))
+                    evidence=finding.get("evidence", []),
+                    premises=self.lineage_premises(
+                        brief_task_id or task_id,
+                        finding.get("builds_on")))
                 entry["support"] = result["verdict"]
                 entry["support_reason"] = result["reason"]
                 # The two calls' own verdicts, so a replay can report
                 # splits (D3 agreement) without reading receipts.
                 entry["support_calls"] = [result["first"], result["second"]]
+                entry["premises"] = len(self.lineage_premises(
+                    brief_task_id or task_id, finding.get("builds_on")))
             out.append(entry)
         return {"task_id": task_id, "findings": out}
 

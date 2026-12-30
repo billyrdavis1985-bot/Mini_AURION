@@ -459,6 +459,25 @@ class MultiPageTests(unittest.TestCase):
         self.assertTrue(others)
         self.assertFalse(any("forecast:" in t for t in others))
 
+    def test_lineage_shows_premises_to_analyst_support_checks_only(self):
+        # ADR-003 D3-lineage (opt-in): an analyst finding is checked with
+        # the verified notes it builds on; reader facts are not.
+        orc, readers = self.build()
+        orc.support_lineage = True
+        out = self.run_mp(orc, readers)
+        self.assertEqual(out["status"], "complete", out)
+        with_premises = [m for m in self.verifier.seen
+                         if any("premises" in x["role"] for x in m)]
+        analyst = [f for f in out["findings"] if f.get("stage") == "analyze"]
+        self.assertEqual(len(with_premises), 2 * len(analyst))
+        details = [r["detail"] for r in self.receipts("support_check")]
+        self.assertEqual(sum(1 for d in details if d.get("premises")),
+                         len(analyst))
+        off, readers = self.build()
+        self.run_mp(off, readers)
+        self.assertFalse(any(any("premises" in x["role"] for x in m)
+                             for m in self.verifier.seen))
+
     def test_prose_synthesis_falls_back_to_verified_notes(self):
         orc, readers = self.build(synth=lambda m: "Vendor B, probably.")
         out = self.run_mp(orc, readers)
