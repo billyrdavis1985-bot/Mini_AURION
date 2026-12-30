@@ -28,6 +28,7 @@ from .contract import contract_hash
 from .memory import MemoryError
 from .messages import AgentMessage
 from .research import parse_research_reply
+from .specialist import CUT_REPLY_NOTE
 
 READER_BRIEF_VERSION = "m0.mini-aurion-reader-brief.v4"
 
@@ -358,9 +359,24 @@ class MultiPageRun:
                 break
             if attempt == 2 or orc._messages_spent() >= orc.message_budget:
                 return [], f"analyst findings unparseable: {error}"
-            messages = messages + [
-                {"role": "error",
-                 "text": f"previous answer failed: {error}"}]
+            # B4 run 5: the analyst's reply was cut at the output cap
+            # (empty, then mid-JSON). A cut reply gets the specialist's
+            # cut-reply note, not a parse error it cannot act on.
+            info = reply.get("call_info")
+            finish = info.get("finish_reason", "") \
+                if isinstance(info, dict) else ""
+            if not text.strip() or finish == "length":
+                orc.receipts.append(
+                    agent_id=orc.agent_id, task_id=self.task_id,
+                    action="cut_reply_retry",
+                    detail={"stage": "analyze", "text_chars": len(text),
+                            "finish_reason": finish},
+                    outcome="ok")
+                note = {"role": "retry_note", "text": CUT_REPLY_NOTE}
+            else:
+                note = {"role": "error",
+                        "text": f"previous answer failed: {error}"}
+            messages = messages + [note]
         checked = orc.critic.check_findings(AgentMessage(
             sender=ANALYST_ID, task_id=self.task_id, claim=text,
             findings=findings))

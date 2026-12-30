@@ -403,6 +403,40 @@ class MultiPageTests(unittest.TestCase):
         self.assertEqual(self.analyst.seen[1][-1]["role"], "error")
         self.assertEqual(out["status"], "complete", out)
 
+    def test_a_cut_off_analyst_reply_gets_the_cut_reply_note(self):
+        # B4 run 5: the analyst's reply was cut at the output cap, empty
+        # and then mid-JSON; the retry said only "no findings list".
+        from mini_aurion.specialist import CUT_REPLY_NOTE
+        replies = iter([{"text": '{"findings": [{"type": "assess',
+                         "tool_calls": [],
+                         "call_info": {"finish_reason": "length"}},
+                        analyst_across_pages])
+
+        def analyst(messages):
+            nxt = next(replies)
+            return nxt(messages) if callable(nxt) else nxt
+        orc, readers = self.build(analyst=analyst)
+        out = self.run_mp(orc, readers)
+        self.assertEqual(len(self.analyst.seen), 2)
+        self.assertEqual(self.analyst.seen[1][-1],
+                         {"role": "retry_note", "text": CUT_REPLY_NOTE})
+        retries = self.receipts("cut_reply_retry")
+        self.assertEqual(len(retries), 1)
+        self.assertEqual(retries[0]["detail"]["stage"], "analyze")
+        self.assertEqual(retries[0]["detail"]["finish_reason"], "length")
+        self.assertEqual(out["status"], "complete", out)
+
+    def test_an_empty_analyst_reply_gets_the_cut_reply_note(self):
+        replies = iter(["", analyst_across_pages])
+
+        def analyst(messages):
+            nxt = next(replies)
+            return nxt(messages) if callable(nxt) else nxt
+        orc, readers = self.build(analyst=analyst)
+        out = self.run_mp(orc, readers)
+        self.assertEqual(self.analyst.seen[1][-1]["role"], "retry_note")
+        self.assertEqual(out["status"], "complete", out)
+
     def test_prose_synthesis_falls_back_to_verified_notes(self):
         orc, readers = self.build(synth=lambda m: "Vendor B, probably.")
         out = self.run_mp(orc, readers)
