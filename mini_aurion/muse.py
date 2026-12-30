@@ -46,6 +46,10 @@ DEFAULT_INPUT_USD_PER_M = "1.25"
 DEFAULT_OUTPUT_USD_PER_M = "4.25"
 DEFAULT_MAX_OUTPUT_TOKENS = 4096
 DEEPSEEK_MAX_OUTPUT_TOKENS = 16384
+# muse-spark-1.1 reasons before it answers, and the reasoning counts
+# toward the cap (B4 run 5: the analyst spent 4096 of 4096 completion
+# tokens reasoning and replied empty; support calls reached ~3.4k).
+META_MAX_OUTPUT_TOKENS = 16384
 DEFAULT_TIMEOUT_SECONDS = 60.0
 DEFAULT_MAX_RESPONSE_BYTES = 256 * 1024
 NANO_PER_USD = 1_000_000_000
@@ -232,6 +236,7 @@ class MuseConfig:
                            PRICE_INPUT_ENV_VAR, DEFAULT_INPUT_USD_PER_M),
                        output_usd_per_m=env.get(
                            PRICE_OUTPUT_ENV_VAR, DEFAULT_OUTPUT_USD_PER_M),
+                       max_output_tokens=META_MAX_OUTPUT_TOKENS,
                        provider="meta")
         if provider not in PROVIDERS:
             raise MuseError("BAD_PROVIDER", f"unknown provider {provider!r}")

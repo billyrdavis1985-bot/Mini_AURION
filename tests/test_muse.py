@@ -128,7 +128,7 @@ class MuseTests(unittest.TestCase):
             {"choices": [{"finish_reason": "stop" * 40}]}),
             {"finish_reason": ("stop" * 40)[:40]})
 
-    def test_deepseek_reply_cap_is_raised_and_meta_keeps_its_own(self):
+    def test_deepseek_and_meta_reply_caps_are_raised(self):
         env = {"DEEPSEEK_API_KEY": "k",
                "MINI_AURION_DEEPSEEK_MODEL": "deepseek-flash",
                "MINI_AURION_DEEPSEEK_PRICE_IN": "0.30",
@@ -138,7 +138,17 @@ class MuseTests(unittest.TestCase):
                          muse_mod.DEEPSEEK_MAX_OUTPUT_TOKENS)
         self.assertEqual(muse_mod.DEEPSEEK_MAX_OUTPUT_TOKENS, 16384)
         meta = MuseConfig.from_env(environ={"MODEL_API_KEY": "k"})
+        # B4 run 5: the Meta analyst spent all 4096 tokens reasoning.
         self.assertEqual(meta.max_output_tokens,
+                         muse_mod.META_MAX_OUTPUT_TOKENS)
+        self.assertEqual(muse_mod.META_MAX_OUTPUT_TOKENS, 16384)
+        openai = MuseConfig.from_env(
+            environ={"OPENAI_API_KEY": "k",
+                     "MINI_AURION_OPENAI_MODEL": "m",
+                     "MINI_AURION_OPENAI_PRICE_IN": "1",
+                     "MINI_AURION_OPENAI_PRICE_OUT": "1"},
+            provider="openai")
+        self.assertEqual(openai.max_output_tokens,
                          muse_mod.DEFAULT_MAX_OUTPUT_TOKENS)
         port = self.server.server_address[1]
         live = MuseConfig(api_key="k",
