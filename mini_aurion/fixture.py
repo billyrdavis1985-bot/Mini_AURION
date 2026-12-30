@@ -43,11 +43,16 @@ class FakeModel:
         self.systems.append(system_prompt)
         if self.script:
             reply = self.script.pop(0)
-            return {"text": reply.get("text", ""),
-                    "tool_calls": list(reply.get("tool_calls", [])),
-                    "evidence": list(reply.get("evidence", [])),
-                    "confidence": reply.get("confidence", 0.0),
-                    "subtasks": list(reply.get("subtasks", []))}
+            out = {"text": reply.get("text", ""),
+                   "tool_calls": list(reply.get("tool_calls", [])),
+                   "evidence": list(reply.get("evidence", [])),
+                   "confidence": reply.get("confidence", 0.0),
+                   "subtasks": list(reply.get("subtasks", []))}
+            # Live adapters attach why the reply ended (muse.call_info);
+            # a script may too, to exercise the cut-reply retry.
+            if isinstance(reply.get("call_info"), dict):
+                out["call_info"] = dict(reply["call_info"])
+            return out
         return {"text": ESCALATE_TEXT, "tool_calls": []}
 
     def worst_case_nano(self, messages: list) -> int:

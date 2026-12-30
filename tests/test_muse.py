@@ -104,6 +104,61 @@ class MuseTests(unittest.TestCase):
         self.assertNotIn("max_completion_tokens", body)
         self.assertEqual(body["temperature"], 0.0)
 
+    def test_reply_records_why_it_ended_and_its_tokens(self):
+        # B4 run 4: readers' replies ended empty or mid-JSON and no
+        # receipt said why. call_info carries it to the model_call.
+        body = answer("{\"findings\": [", usage={
+            "prompt_tokens": 900, "completion_tokens": 4096,
+            "completion_tokens_details": {"reasoning_tokens": 3800}})
+        body["choices"][0]["finish_reason"] = "length"
+        ScriptedHandler.script.append((200, body))
+        reply = MuseModel(self.config).complete(
+            [{"role": "user", "text": "hi"}], [])
+        self.assertEqual(reply["call_info"], {
+            "finish_reason": "length", "prompt_tokens": 900,
+            "completion_tokens": 4096, "reasoning_tokens": 3800})
+
+    def test_call_info_keeps_only_well_typed_fields(self):
+        self.assertEqual(muse_mod.call_info(None), {})
+        self.assertEqual(muse_mod.call_info(
+            {"choices": [{"finish_reason": 7}],
+             "usage": {"prompt_tokens": "9", "completion_tokens": True,
+                       "completion_tokens_details": "x"}}), {})
+        self.assertEqual(muse_mod.call_info(
+            {"choices": [{"finish_reason": "stop" * 40}]}),
+            {"finish_reason": ("stop" * 40)[:40]})
+
+    def test_deepseek_reply_cap_is_raised_and_meta_keeps_its_own(self):
+        env = {"DEEPSEEK_API_KEY": "k",
+               "MINI_AURION_DEEPSEEK_MODEL": "deepseek-flash",
+               "MINI_AURION_DEEPSEEK_PRICE_IN": "0.30",
+               "MINI_AURION_DEEPSEEK_PRICE_OUT": "1.20"}
+        cfg = MuseConfig.from_env(environ=env, provider="deepseek")
+        self.assertEqual(cfg.max_output_tokens,
+                         muse_mod.DEEPSEEK_MAX_OUTPUT_TOKENS)
+        self.assertEqual(muse_mod.DEEPSEEK_MAX_OUTPUT_TOKENS, 16384)
+        meta = MuseConfig.from_env(environ={"MODEL_API_KEY": "k"})
+        self.assertEqual(meta.max_output_tokens,
+                         muse_mod.DEFAULT_MAX_OUTPUT_TOKENS)
+        port = self.server.server_address[1]
+        live = MuseConfig(api_key="k",
+                          base_url=f"http://127.0.0.1:{port}/v1",
+                          model="deepseek-flash", input_usd_per_m="0.30",
+                          output_usd_per_m="1.20", provider="deepseek",
+                          max_output_tokens=cfg.max_output_tokens)
+        ScriptedHandler.script.append((200, answer("CANNOT_VERIFY")))
+        MuseModel(live).complete([{"role": "user", "text": "hi"}], [])
+        self.assertEqual(ScriptedHandler.requests[0]["body"]["max_tokens"],
+                         16384)
+
+    def test_orchestrator_receipts_carry_call_info(self):
+        from mini_aurion.orchestrator import _call_info_of
+        self.assertEqual(_call_info_of({"call_info": {"finish_reason":
+                                                      "stop"}}),
+                         {"finish_reason": "stop"})
+        self.assertEqual(_call_info_of({"text": "x"}), {})
+        self.assertEqual(_call_info_of(None), {})
+
     def test_system_prompt_override_reaches_the_api(self):
         ScriptedHandler.script.append((200, answer("CANNOT_VERIFY")))
         MuseModel(self.config).complete([{"role": "user", "text": "hi"}], [],
