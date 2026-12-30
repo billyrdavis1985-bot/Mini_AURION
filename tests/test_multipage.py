@@ -437,6 +437,28 @@ class MultiPageTests(unittest.TestCase):
         self.assertEqual(self.analyst.seen[1][-1]["role"], "retry_note")
         self.assertEqual(out["status"], "complete", out)
 
+    def test_synthesis_sees_each_forecast_notes_probability(self):
+        # B4 run 6: synthesis cited two forecast notes and still said
+        # the notes gave no probabilities; the note text is the claim.
+        from mini_aurion.orchestrator import SYNTH_FORECAST_FORMAT
+        orc, readers = self.build()
+        out = self.run_mp(orc, readers)
+        self.assertEqual(out["status"], "complete", out)
+        shown = self.synth.seen[-1]
+        self.assertIn({"role": "format", "text": SYNTH_FORECAST_FORMAT},
+                      shown)
+        forecast = [f for f in out["findings"]
+                    if f.get("type") == "forecast" and f.get("note_id")][0]
+        rendered = [m["text"] for m in shown if m.get("role") == "note"
+                    and m["text"].startswith(f"[{forecast['note_id']}]")]
+        self.assertEqual(len(rendered), 1)
+        self.assertIn("forecast: probability 0.35, resolves 2027-03-31",
+                      rendered[0])
+        others = [m["text"] for m in shown if m.get("role") == "note"
+                  and not m["text"].startswith(f"[{forecast['note_id']}]")]
+        self.assertTrue(others)
+        self.assertFalse(any("forecast:" in t for t in others))
+
     def test_prose_synthesis_falls_back_to_verified_notes(self):
         orc, readers = self.build(synth=lambda m: "Vendor B, probably.")
         out = self.run_mp(orc, readers)
