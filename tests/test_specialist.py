@@ -72,6 +72,62 @@ class SpecialistTests(unittest.TestCase):
         self.assertIn("model_call", kinds)
         self.assertIn("tool_call", kinds)
 
+    # ---- cut-off replies (B4 run 4) ---------------------------------
+
+    def _actions(self, action):
+        return [r for r in self.receipts.read_all()
+                if r["action"] == action]
+
+    def test_an_empty_answer_gets_one_more_call(self):
+        spec, model = self._wired(
+            [{"text": "", "call_info": {"finish_reason": "length",
+                                        "completion_tokens": 4096}},
+             {"text": "found it", "confidence": 0.5}], {"read": "x"})
+        msg = spec.investigate("t1", "brief")
+        self.assertFalse(msg.escalated)
+        self.assertEqual(msg.claim, "found it")
+        self.assertEqual(model.calls, 2)
+        self.assertIn("cut off", model.seen[1][-1]["text"])
+        self.assertEqual(model.seen[1][-1]["role"], "retry_note")
+        retries = self._actions("cut_reply_retry")
+        self.assertEqual(len(retries), 1)
+        self.assertEqual(retries[0]["detail"]["finish_reason"], "length")
+        first = self._actions("model_call")[0]["detail"]
+        self.assertEqual(first["finish_reason"], "length")
+        self.assertEqual(first["completion_tokens"], 4096)
+
+    def test_a_reply_cut_at_the_cap_is_retried_even_with_text(self):
+        spec, model = self._wired(
+            [{"text": '{"findings": [{"claim": "half',
+              "call_info": {"finish_reason": "length"}},
+             {"text": "whole", "call_info": {"finish_reason": "stop"}}],
+            {"read": "x"})
+        msg = spec.investigate("t1", "brief")
+        self.assertEqual(msg.claim, "whole")
+        self.assertEqual(model.calls, 2)
+
+    def test_the_cut_reply_retry_happens_only_once(self):
+        spec, model = self._wired(
+            [{"text": ""}, {"text": ""}, {"text": "never"}], {"read": "x"})
+        msg = spec.investigate("t1", "brief")
+        self.assertTrue(msg.escalated)
+        self.assertEqual(model.calls, 2)
+        self.assertEqual(len(self._actions("cut_reply_retry")), 1)
+
+    def test_a_deliberate_cannot_verify_is_not_retried(self):
+        spec, model = self._wired([{"text": ESCALATE_TEXT}], {"read": "x"})
+        msg = spec.investigate("t1", "brief")
+        self.assertTrue(msg.escalated)
+        self.assertEqual(model.calls, 1)
+        self.assertEqual(self._actions("cut_reply_retry"), [])
+
+    def test_no_cut_reply_retry_on_the_last_model_call(self):
+        spec, model = self._wired([{"text": ""}], {"read": "x"},
+                                  max_model_calls=1)
+        msg = spec.investigate("t1", "brief")
+        self.assertTrue(msg.escalated)
+        self.assertEqual(model.calls, 1)
+
     def test_low_budget_warns_model_before_final_calls(self):
         spec, model = self._wired(
             [{"text": "", "tool_calls": [{"tool": "read", "args": {}}]},

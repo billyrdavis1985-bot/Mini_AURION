@@ -29,6 +29,13 @@ MAX_TOOL_CHARS = 12000
 # runner passes this; every other path keeps MAX_TOOL_CHARS.
 READER_MAX_TOOL_CHARS = 50_000
 
+# B4 run 4: readers' answers came back empty or cut mid-JSON. An answer
+# that is empty, or that the provider ended at its output cap, gets one
+# more call with this note; a deliberate CANNOT_VERIFY does not.
+CUT_REPLY_NOTE = ("Your previous reply was empty or was cut off before it"
+                  " finished. Reply again with the complete answer only,"
+                  " and keep it short.")
+
 
 class Specialist:
     def __init__(self, agent_id: str, model, tools, *,
@@ -61,6 +68,7 @@ class Specialist:
         messages = [{"role": "brief", "text": brief}]
         tool_calls_made = 0
         cost_nano = 0
+        cut_retried = False
         for call_no in range(self.max_model_calls):
             reservation = None
             if self.model_estimate_nano > 0:
@@ -107,6 +115,10 @@ class Specialist:
                                           "fixture"),
                       "model": getattr(self.model, "model", "?"),
                       "duration_ms": call_ms}
+            info = reply.get("call_info")
+            if not isinstance(info, dict):
+                info = {}
+            detail.update(info)
             if not calls:
                 # The answer is receipted (capped) before it is judged,
                 # so an escalation or an unparseable reply can be read
@@ -120,6 +132,20 @@ class Specialist:
                 detail=detail, outcome="ok")
             if not calls:
                 text = reply.get("text", "")
+                cut = not text or info.get("finish_reason") == "length"
+                if cut and text != ESCALATE_TEXT and not cut_retried \
+                        and not last_call:
+                    cut_retried = True
+                    self.tools.receipts.append(
+                        agent_id=self.agent_id, task_id=task_id,
+                        action="cut_reply_retry",
+                        detail={"text_chars": len(str(text or "")),
+                                "finish_reason": info.get("finish_reason",
+                                                          "")},
+                        outcome="ok")
+                    messages.append({"role": "retry_note",
+                                     "text": CUT_REPLY_NOTE})
+                    continue
                 if text == ESCALATE_TEXT or not text:
                     if tools_out:
                         return self._escalated(task_id, brief, cost_nano,

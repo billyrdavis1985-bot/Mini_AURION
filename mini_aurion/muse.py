@@ -45,6 +45,7 @@ DEFAULT_MODEL = "muse-spark-1.1"
 DEFAULT_INPUT_USD_PER_M = "1.25"
 DEFAULT_OUTPUT_USD_PER_M = "4.25"
 DEFAULT_MAX_OUTPUT_TOKENS = 4096
+DEEPSEEK_MAX_OUTPUT_TOKENS = 16384
 DEFAULT_TIMEOUT_SECONDS = 60.0
 DEFAULT_MAX_RESPONSE_BYTES = 256 * 1024
 NANO_PER_USD = 1_000_000_000
@@ -157,6 +158,11 @@ PROVIDERS = {
                  "price_out_env": "MINI_AURION_DEEPSEEK_PRICE_OUT",
                  "price_in_default": "", "price_out_default": "",
                "tokens_field": "max_tokens",
+               # deepseek-flash thinks by default, and B4 run 4 saw
+               # readers end empty or cut mid-JSON under 4096 (reasoning
+               # is the likely sink; call_info now records it). The
+               # documented maximum is far above this.
+               "max_output_tokens": DEEPSEEK_MAX_OUTPUT_TOKENS,
                "temperature": 0.0},
     "local": {"key_env": None,
               "base_url_env": "MINI_AURION_LOCAL_BASE_URL",
@@ -256,7 +262,39 @@ class MuseConfig:
                        env.get(table["base_url_env"],
                                table["base_url_default"])),
                    model=model, input_usd_per_m=price_in,
-                   output_usd_per_m=price_out, provider=provider)
+                   output_usd_per_m=price_out, provider=provider,
+                   max_output_tokens=table.get("max_output_tokens",
+                                               DEFAULT_MAX_OUTPUT_TOKENS))
+
+
+def call_info(response) -> dict:
+    """Why a reply ended and what it used, for the model_call receipt.
+
+    finish_reason "length" means the provider cut the reply at the
+    output cap; reasoning_tokens (when the provider reports it) shows
+    how much of that cap hidden thinking spent. Only ints and short
+    strings pass: the response is untrusted."""
+    info: dict = {}
+    if not isinstance(response, dict):
+        return info
+    choices = response.get("choices")
+    if isinstance(choices, list) and choices and \
+            isinstance(choices[0], dict):
+        reason = choices[0].get("finish_reason")
+        if isinstance(reason, str):
+            info["finish_reason"] = reason[:40]
+    usage = response.get("usage")
+    if isinstance(usage, dict):
+        for key in ("prompt_tokens", "completion_tokens"):
+            value = usage.get(key)
+            if isinstance(value, int) and not isinstance(value, bool):
+                info[key] = value
+        details = usage.get("completion_tokens_details")
+        if isinstance(details, dict):
+            value = details.get("reasoning_tokens")
+            if isinstance(value, int) and not isinstance(value, bool):
+                info["reasoning_tokens"] = value
+    return info
 
 
 class MuseModel:
@@ -328,7 +366,9 @@ class MuseModel:
                              self.config.timeout_seconds,
                              self.config.max_response_bytes, MuseError)
         self.last_cost_nano = self._cost_of(response, len(raw_body))
-        return self._to_reply(response)
+        reply = self._to_reply(response)
+        reply["call_info"] = call_info(response)
+        return reply
 
     def _cost_of(self, response: dict, request_bytes: int) -> int:
         usage = response.get("usage") if isinstance(response, dict) else None

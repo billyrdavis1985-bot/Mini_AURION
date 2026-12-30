@@ -29,6 +29,13 @@ from .research import (SUPPORT_PROMPT, SUPPORT_REASON_PROMPT,
                        register_forecasts)
 
 
+
+def _call_info_of(reply) -> dict:
+    """finish_reason and token counts a live adapter attached (see
+    muse.call_info); fixtures attach none."""
+    info = reply.get("call_info") if isinstance(reply, dict) else None
+    return dict(info) if isinstance(info, dict) else {}
+
 class _ModelRefused(Exception):
     pass
 
@@ -179,7 +186,8 @@ class Orchestrator:
             detail={"finish": "answer", "role": role,
                     "provider": getattr(model, "provider", "fixture"),
                     "model": getattr(model, "model", "?"),
-                    "duration_ms": call_ms},
+                    "duration_ms": call_ms,
+                    **_call_info_of(reply)},
             outcome="ok")
         return reply
 
