@@ -17,6 +17,8 @@ from .ledger import LedgerError, call_estimate
 from .messages import AgentMessage
 from .tools import NeedsApproval, ToolDenied, ToolFailed
 
+ANSWER_RECEIPT_CHARS = 2000
+
 # Per-tool-result cap. 2000 hid a graded answer sitting at byte ~2500 of a
 # 6173-byte file (measured live); 12000 covers whole source files while
 # still bounding context. Truncation is always marked, never silent.
@@ -100,14 +102,22 @@ class Specialist:
                     self.tools.ledger.settle(reservation, actual)
                     cost_nano += actual
             calls = [] if converging else reply.get("tool_calls", [])
+            detail = {"finish": "tools" if calls else "answer",
+                      "provider": getattr(self.model, "provider",
+                                          "fixture"),
+                      "model": getattr(self.model, "model", "?"),
+                      "duration_ms": call_ms}
+            if not calls:
+                # The answer is receipted (capped) before it is judged,
+                # so an escalation or an unparseable reply can be read
+                # afterwards (B4 run 3: two readers escalated and their
+                # replies were lost).
+                answer = str(reply.get("text", "") or "")
+                detail["text"] = answer[:ANSWER_RECEIPT_CHARS]
+                detail["text_chars"] = len(answer)
             self.tools.receipts.append(
                 agent_id=self.agent_id, task_id=task_id, action="model_call",
-                detail={"finish": "tools" if calls else "answer",
-                        "provider": getattr(self.model, "provider",
-                                            "fixture"),
-                        "model": getattr(self.model, "model", "?"),
-                        "duration_ms": call_ms},
-                outcome="ok")
+                detail=detail, outcome="ok")
             if not calls:
                 text = reply.get("text", "")
                 if text == ESCALATE_TEXT or not text:

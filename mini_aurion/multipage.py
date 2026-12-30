@@ -29,9 +29,9 @@ from .memory import MemoryError
 from .messages import AgentMessage
 from .research import parse_research_reply
 
-READER_BRIEF_VERSION = "m0.mini-aurion-reader-brief.v3"
+READER_BRIEF_VERSION = "m0.mini-aurion-reader-brief.v4"
 
-ANALYST_VERSION = "m0.mini-aurion-analyst.v1"
+ANALYST_VERSION = "m0.mini-aurion-analyst.v2"
 
 ANALYST_ID = "analyst"
 
@@ -50,6 +50,10 @@ from different pages. Every finding names the notes it builds on in
 "builds_on", and its evidence copies citations from those notes
 exactly: the same url, snapshot and quote, character for character.
 A quote that is not in a named note fails verification.
+The verifier sees only each claim and its quotes, never the notes or
+the pages. So each finding's evidence must include a quote that names
+its subject (for example the note's heading or title quote), not only a
+bare date or figure: copy that quote from the same note too.
 
 Reply with a JSON object only, no markdown fences, no other text:
 {"findings": [{"type": "assessment", "claim": "<your judgment>",
@@ -93,6 +97,16 @@ def reader_brief(question: str, url: str) -> str:
             f"Read exactly one page: {url}\n"
             "Fetch it with fetch_url and report only what that page"
             " says. Cite only that page.\n\n"
+            # v4 (B4 run 3): two readers of one-product pages answered
+            # the three-product question with CANNOT_VERIFY although
+            # their pages held the dates. Other readers cover the other
+            # pages; an analyst combines the notes.
+            "The question may cover several subjects, and other readers"
+            " cover the other pages. Answer only the part this page"
+            " covers: file every fact on this page that bears on the"
+            " question, even if it settles only part of it. Reply"
+            " CANNOT_VERIFY only if the page says nothing that bears on"
+            " the question.\n\n"
             "The verifier sees only each claim and its quoted words: not"
             " the page, its URL or its title. So the quotes for a finding"
             " must name what they are about on their own. A bare date,"
