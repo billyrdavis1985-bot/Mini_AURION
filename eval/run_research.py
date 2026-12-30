@@ -498,7 +498,7 @@ def multipage_mode(args, head: str, *, router_factory=None,
 def _replay_finding(finding: dict) -> dict:
     out = {"type": finding.get("type"), "claim": finding.get("claim", ""),
            "evidence": finding.get("evidence", [])}
-    for key in ("probability", "resolves_at", "criterion"):
+    for key in ("probability", "resolves_at", "criterion", "builds_on"):
         if key in finding:
             out[key] = finding[key]
     return out
@@ -521,6 +521,8 @@ def _set_support(orc, args, state_dir) -> None:
     run, v1 by default; v2 reads context from this run's snapshots."""
     orc.support_version = getattr(args, "support_version", "v1") or "v1"
     orc.support_snapshot_dir = state_dir
+    # ADR-003 D3-lineage: off unless asked for (gated).
+    orc.support_lineage = bool(getattr(args, "support_lineage", False))
 
 
 def verify_mode(args, head: str) -> int:
@@ -606,6 +608,7 @@ def verify_mode(args, head: str) -> int:
                                if isinstance(p, dict)],
             "verifier_seat": router.resolved().get("verifier", {}),
             "support_version": args.support_version,
+            "support_lineage": bool(args.support_lineage),
             "routing": router.table_hash(), "runner_commit": head,
             "status": status, "invalid_reasons": reasons,
             "findings": result["findings"], "spent_nano": spent,
@@ -646,6 +649,10 @@ def main(argv=None) -> int:
     parser.add_argument("--max-models", type=int, default=8)
     parser.add_argument("--support-version", choices=SUPPORT_VERSIONS,
                         default="v1")
+    # ADR-003 D3-lineage (gated): findings with builds_on are checked
+    # with their verified parent notes as premises. v1 only; off by
+    # default until eval/d3_lineage_gate.py passes.
+    parser.add_argument("--support-lineage", action="store_true")
     # Verify mode only: a replay-gate source that carries facts and no
     # plant (eval/d3_gate.py). Plain verify legs still need a plant.
     parser.add_argument("--allow-no-plants", action="store_true")
