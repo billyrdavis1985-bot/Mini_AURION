@@ -229,6 +229,15 @@ the same cross-page finding, so one passing run does not close B4.
   reviews first.
 - **Cost:** about $0.90 per run, about $2.75 for the three.
 
+*Amendment 2026-12-31 (operator, before any counted run):* run 9 on
+`c26901e` did not count, because its Meta verify leg ran out of its
+$0.40 cap at the 23rd of 30 checks: each Meta support call reserves a
+16,384-token reply. The operator chose to raise that leg's cap to $0.80
+(total $3.40) and restart the count. Runs 9, 10 and 11 are now the next
+three runs on runner commit `0d1ce36` (`0d1ce360188ebdeaa0f5745f228c3041f4f53175`), which is `c26901e`
+plus that cap change only. About $1.05 per run, about $3.15 for the
+three.
+
 ## Non-goals
 
 - Source discovery or search.
