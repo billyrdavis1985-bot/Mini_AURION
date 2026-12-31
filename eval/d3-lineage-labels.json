@@ -1,0 +1,16 @@
+{
+ "_note": "Labels by a person, frozen before any replay (ADR-003 D3-lineage). Given by Billy Davis on 2026-12-30 as: \"1 U, 2 S, 3 U, 4 S, 5 S, 6 U, 7 S, 8 U, 9 U.\" Numbers follow label-sheet.md of E:\\App_Cache\\d3-lineage\\items-20261230-131756.",
+ "labeller": "Billy Davis",
+ "items_sha256": "cc54b5a9873375e1f6cb93bfa52162ec40371e73f70c8f5229f6af1ae22fd4f5",
+ "labels": {
+  "b4-run3:finding:6811a857fcaa": "unsupported",
+  "b4-run3:finding:ce84159f7877": "supported",
+  "b4-run3:finding:d745b3eb9690": "unsupported",
+  "b4-run4:finding:d9622c02f785": "supported",
+  "b4-run4:finding:d81c78ff9bb1": "supported",
+  "b4-run6:finding:885e12b1b2cf": "unsupported",
+  "b4-run6:finding:d78cf918c8fc": "supported",
+  "b4-run6:finding:6a45f81f96bf": "unsupported",
+  "b4-run6:finding:98ac78298ecc": "unsupported"
+ }
+}
