@@ -6,14 +6,14 @@ Usage (from the operator's own PowerShell, keys set in that shell):
     (re-runs only the named stages of an earlier run, on its brief and
     materialized plants; files of finished stages are never touched)
 
-Stages, each with its own cap (total $3.00), each writing its own files
+Stages, each with its own cap (total $3.40), each writing its own files
 under --out so a later failure never loses an earlier stage:
   0 dry   no-spend checks: runner clean, frozen files, routing tables
           build with the real keys/prices, seat separation, pages,
           public-only fetch, output dir writable, cap sum
   1 brief multi-page brief          routing-b4.json            cap 1.50
   2 plant materialize eval/planted-b4.json from the brief's snapshots (no spend)
-  3 cross verify leg, verifier Meta    routing-b4.json         cap 0.40
+  3 cross verify leg, verifier Meta    routing-b4.json         cap 0.80
   4 same  verify leg, verifier DeepSeek routing-b4-verify-same  cap 0.40
   5 base  single-investigator baseline routing-b4.json         cap 0.70
 A failed brief stops the run (nothing to verify); void plants skip the
@@ -39,8 +39,10 @@ PAGES = [
     "https://nodejs.org/en/blog/announcements/evolving-the-nodejs-release-schedule",
     "https://docs.djangoproject.com/en/dev/releases/6.2/",
 ]
-CAPS = {"brief": "1.50", "cross": "0.40", "same": "0.40", "base": "0.70"}
-TOTAL_CAP = Decimal("3.00")
+CAPS = {"brief": "1.50", "cross": "0.80", "same": "0.40", "base": "0.70"}
+# B4 run 9 (2026-12-31): the Meta leg's $0.40 ran out at the 23rd of 30
+# checks, because each Meta support call reserves a 16,384-token reply.
+TOTAL_CAP = Decimal("3.40")
 RUNNER_COMMIT_PREFIX = None  # any clean commit at or after 10e16a6
 
 
