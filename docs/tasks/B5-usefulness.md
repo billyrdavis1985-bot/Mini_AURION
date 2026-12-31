@@ -120,6 +120,58 @@ candidate and the counts restart (as in `eval/BASELINE.md`'s M4 plan).
 Steps 6 and 7 wait until B4 is closed or recorded as stopped, because
 arm A needs B4's closing commit.
 
+## How it is built (steps 3 to 5)
+
+- **Frozen pages.** `eval/b5.py freeze` fetches every question's pages
+  once into a frozen set (`pages.json` plus content-addressed
+  snapshots). `fetcher.ReplayBackend` serves `fetch_url` from that set
+  with no network: the frozen bytes are copied unchanged into each
+  run's state dir, so every arm cites the same hashes and a tampered or
+  missing snapshot refuses before any spend.
+- **Arm A** runs `eval/run_research.py --pages ... --replay-pages
+  <frozen>`, B4 otherwise unchanged. The multi-page brief now also
+  saves the synthesis citations (`evidence`), which the judge needs.
+  The answer is the synthesis; no synthesis means no answer. The
+  probability is the first forecast that passed critic and support.
+- **Arm B** (`b5.arm-b.v1`): one call with the question and one message
+  per page, the ported quoting rules, a reply of answer plus quoted
+  claims; a mechanical check that each quote is verbatim on the page it
+  names; one revision if any fails; failing claims are then dropped.
+- **Arm C** (`b5.arm-c.v1`): one call, the same messages, answer plus
+  quotes, no check, no revision.
+- Every arm's reply is one record: `answer`, `quotes`, `probability`,
+  `spent_nano`, `wall_ms`, `status` (`invalid` on cap or error).
+- **Grader** (`b5.grader.v1`): case-, space- and dash-insensitive
+  matching of the key's items (each a list of accepted spellings), with
+  optional order groups (a group is unordered inside, so a same-day tie
+  stays a tie). The pilot is where grader misses are found and fixed,
+  before the freeze.
+- **Judge** (`b5.judge.v1`): splits each answer into statements and
+  rates each SUPPORTED, OVERSTATED or UNSUPPORTED against the quotes.
+  It refuses a judge table whose provider any arm uses; tables
+  `eval/routing-b5-judge-{anthropic,openai,google}.json` are ready.
+- **Labels and score.** `labels` draws 20 judged statements per arm
+  (fixed seed); `score` prints the tables and the rules' verdict, and
+  gives none until every arm has 30 valid runs and every forecast has
+  resolved.
+
+```bash
+python eval/b5.py check --questions eval/b5-questions.json --frozen-set
+python eval/b5.py freeze --questions eval/b5-questions.json --out <frozen>
+python eval/b5.py run --live --arm A --questions eval/b5-questions.json \
+    --frozen <frozen> --out <results> --routing eval/routing-b4.json \
+    --repeats 3 --batch-cap-usd 16.00          # then --arm B, --arm C
+python eval/b5.py judge --live --results <results> \
+    --routing eval/routing-b5-judge-<provider>.json --batch-cap-usd 5.00
+python eval/b5.py labels --results <results> --out <labels.json>
+python eval/b5.py score --questions eval/b5-questions.json \
+    --results <results> --labels <labels.json>
+# Pilot on the draft set: freeze --draft, then run --pilot --only q01,q05,q08 --repeats 1.
+```
+
+`eval/b5-candidates.json` holds the drafted candidates (status draft);
+the operator's ten become `eval/b5-questions.json` with status frozen.
+
 ## Risks
 
 - Tuning on the test set: any change after the freeze restarts counts.

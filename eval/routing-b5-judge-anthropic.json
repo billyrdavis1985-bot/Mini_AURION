@@ -1,0 +1,5 @@
+{
+  "specialist": {"provider": "anthropic", "model": ""},
+  "orchestrator": {"provider": "anthropic", "model": ""},
+  "same_provider_ok": true
+}
