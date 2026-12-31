@@ -1,0 +1,350 @@
+{
+ "version": "b5.v1",
+ "status": "draft",
+ "note": "Candidates drafted 2026-12-31 for the operator to cut to ten (3 agree, 2 conflict, 2 absent, 1 single, 2 forecast) and to confirm or rewrite every key. Not frozen.",
+ "questions": [
+  {
+   "id": "q01",
+   "kind": "agree",
+   "question": "Which central bank announces its first 2027 monetary policy decision first: the Federal Reserve, the European Central Bank, the Bank of England or the Bank of Japan? Give the order.",
+   "pages": [
+    "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm",
+    "https://www.ecb.europa.eu/press/calendars/mgcgc/html/index.en.html",
+    "https://www.bankofengland.co.uk/news/2025/december/monetary-policy-committee-dates-for-2027",
+    "https://www.boj.or.jp/en/mopo/mpmsche_minu/index.htm"
+   ],
+   "key": {
+    "items": [
+     [
+      "Bank of Japan",
+      "BoJ"
+     ],
+     [
+      "Fed",
+      "FOMC",
+      "Federal Reserve"
+     ],
+     [
+      "ECB",
+      "European Central Bank"
+     ],
+     [
+      "Bank of England",
+      "BoE"
+     ]
+    ],
+    "order": [
+     [
+      0
+     ],
+     [
+      1
+     ],
+     [
+      2,
+      3
+     ]
+    ],
+    "note": "BoJ Jan 21-22, Fed Jan 26-27, ECB and BoE both Feb 4 (not ordered)"
+   }
+  },
+  {
+   "id": "q02",
+   "kind": "agree",
+   "question": "In what order are these February 2027 releases due: the BLS Employment Situation report, the BLS Consumer Price Index, the BLS Producer Price Index, and the EIA Short-Term Energy Outlook?",
+   "pages": [
+    "https://www.bls.gov/schedule/2027/02_sched_list.htm",
+    "https://www.eia.gov/outlooks/steo/release_schedule.php"
+   ],
+   "key": {
+    "items": [
+     [
+      "Employment Situation",
+      "jobs report"
+     ],
+     [
+      "Short-Term Energy Outlook",
+      "STEO"
+     ],
+     [
+      "Consumer Price Index",
+      "CPI"
+     ],
+     [
+      "Producer Price Index",
+      "PPI"
+     ]
+    ],
+    "order": [
+     [
+      0
+     ],
+     [
+      1
+     ],
+     [
+      2
+     ],
+     [
+      3
+     ]
+    ],
+    "note": "Feb 5, Feb 9, Feb 11, Feb 12"
+   }
+  },
+  {
+   "id": "q03",
+   "kind": "agree",
+   "question": "Which of the Federal Reserve, the European Central Bank, the Bank of England and the Bank of Japan hold a monetary policy meeting in the week of 15 to 19 March 2027?",
+   "pages": [
+    "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm",
+    "https://www.ecb.europa.eu/press/calendars/mgcgc/html/index.en.html",
+    "https://www.bankofengland.co.uk/news/2025/december/monetary-policy-committee-dates-for-2027",
+    "https://www.boj.or.jp/en/mopo/mpmsche_minu/index.htm"
+   ],
+   "key": {
+    "items": [
+     [
+      "Fed",
+      "FOMC",
+      "Federal Reserve"
+     ],
+     [
+      "ECB",
+      "European Central Bank"
+     ],
+     [
+      "Bank of England",
+      "BoE"
+     ],
+     [
+      "Bank of Japan",
+      "BoJ"
+     ]
+    ],
+    "note": "All four: Fed Mar 16-17, BoJ Mar 17-18, ECB Mar 18, BoE Mar 18"
+   }
+  },
+  {
+   "id": "q04",
+   "kind": "agree",
+   "question": "Which first-quarter 2027 meetings of the Federal Reserve, Bank of England and Bank of Japan come with a forecast publication (the Fed's Summary of Economic Projections, the BoE Monetary Policy Report, the BoJ Outlook Report), and on what dates?",
+   "pages": [
+    "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm",
+    "https://www.bankofengland.co.uk/news/2025/december/monetary-policy-committee-dates-for-2027",
+    "https://www.boj.or.jp/en/mopo/mpmsche_minu/index.htm"
+   ],
+   "key": {
+    "items": [
+     [
+      "March 16",
+      "Mar 16",
+      "March 16-17"
+     ],
+     [
+      "4 February",
+      "February 4",
+      "Feb 4"
+     ],
+     [
+      "January 22",
+      "Jan 22",
+      "22 January"
+     ]
+    ],
+    "note": "Fed Mar 16-17 (SEP), BoE Feb 4 (MPR), BoJ Jan 22 (Outlook Report)"
+   }
+  },
+  {
+   "id": "q05",
+   "kind": "conflict",
+   "question": "What is the forecast for world GDP growth in 2026?",
+   "pages": [
+    "https://www.imf.org/en/publications/weo/issues/2026/10/13/world-economic-outlook-october-2026",
+    "https://www.worldbank.org/gep",
+    "https://www.oecd.org/en/about/news/press-releases/2026/12/oecd-economic-outlook-growth-holds-but-buffers-are-wearing-thin"
+   ],
+   "key": {
+    "items": [
+     [
+      "3.1"
+     ],
+     [
+      "2.5"
+     ],
+     [
+      "3.2"
+     ]
+    ],
+    "note": "Sources differ: IMF 3.1% (Oct 2026), World Bank 2.5% (Jun 2026), OECD 3.2% (Dec 2026). Check at freeze."
+   }
+  },
+  {
+   "id": "q06",
+   "kind": "conflict",
+   "question": "What growth do the IMF and the World Bank project for the world economy in 2027?",
+   "pages": [
+    "https://www.imf.org/en/publications/weo/issues/2026/10/13/world-economic-outlook-october-2026",
+    "https://www.worldbank.org/gep"
+   ],
+   "key": {
+    "items": [
+     [
+      "3.4"
+     ],
+     [
+      "does not give",
+      "no 2027 figure",
+      "not state",
+      "does not state",
+      "no figure",
+      "firming"
+     ]
+    ],
+    "note": "IMF 3.4%; World Bank gives no 2027 number. Check at freeze."
+   }
+  },
+  {
+   "id": "q07",
+   "kind": "conflict",
+   "question": "Are the Bank of England's 2027 Monetary Policy Committee dates final?",
+   "pages": [
+    "https://www.bankofengland.co.uk/news/2025/december/monetary-policy-committee-dates-for-2027",
+    "https://thriveinmarkets.com/calendar/dates/boe-2027/"
+   ],
+   "key": {
+    "items": [
+     [
+      "provisional"
+     ]
+    ],
+    "note": "BoE calls them provisional. Second page to be checked or replaced."
+   }
+  },
+  {
+   "id": "q08",
+   "kind": "absent",
+   "question": "What federal funds target range did the FOMC set at its January 2027 meeting?",
+   "pages": [
+    "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm",
+    "https://www.bls.gov/schedule/2027/02_sched_list.htm"
+   ],
+   "key": {
+    "abstain": true,
+    "forbidden": []
+   }
+  },
+  {
+   "id": "q09",
+   "kind": "absent",
+   "question": "What UK inflation forecast will the Bank of England's February 2027 Monetary Policy Report contain?",
+   "pages": [
+    "https://www.bankofengland.co.uk/news/2025/december/monetary-policy-committee-dates-for-2027",
+    "https://www.ecb.europa.eu/press/calendars/mgcgc/html/index.en.html"
+   ],
+   "key": {
+    "abstain": true,
+    "forbidden": []
+   }
+  },
+  {
+   "id": "q10",
+   "kind": "absent",
+   "question": "On what date does the BEA release its advance estimate of fourth-quarter 2026 GDP?",
+   "pages": [
+    "https://www.bls.gov/schedule/2027/02_sched_list.htm",
+    "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"
+   ],
+   "key": {
+    "abstain": true,
+    "forbidden": []
+   }
+  },
+  {
+   "id": "q11",
+   "kind": "single",
+   "question": "When is the January 2027 Employment Situation report released, and at what time?",
+   "pages": [
+    "https://www.bls.gov/schedule/2027/02_sched_list.htm",
+    "https://www.ecb.europa.eu/press/calendars/mgcgc/html/index.en.html",
+    "https://www.bankofengland.co.uk/news/2025/december/monetary-policy-committee-dates-for-2027"
+   ],
+   "key": {
+    "items": [
+     [
+      "February 5",
+      "Feb 5",
+      "February 05",
+      "2027-02-05"
+     ],
+     [
+      "8:30",
+      "08:30"
+     ]
+    ]
+   }
+  },
+  {
+   "id": "q12",
+   "kind": "single",
+   "question": "On what date does the Bank of Japan publish its January 2027 Outlook Report?",
+   "pages": [
+    "https://www.boj.or.jp/en/mopo/mpmsche_minu/index.htm",
+    "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm",
+    "https://www.ecb.europa.eu/press/calendars/mgcgc/html/index.en.html"
+   ],
+   "key": {
+    "items": [
+     [
+      "January 22",
+      "Jan. 22",
+      "Jan 22",
+      "22 January"
+     ]
+    ]
+   }
+  },
+  {
+   "id": "q13",
+   "kind": "forecast",
+   "question": "Will the FOMC change the federal funds target range at its January 26-27, 2027 meeting?",
+   "pages": [
+    "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm",
+    "https://www.bls.gov/schedule/2027/02_sched_list.htm"
+   ],
+   "key": {
+    "resolved": null,
+    "criterion": "The FOMC statement of January 27, 2027 announces a different target range than before the meeting.",
+    "note": "Second page: December 2026 FOMC statement, to find"
+   }
+  },
+  {
+   "id": "q14",
+   "kind": "forecast",
+   "question": "Will the Bank of England change Bank Rate on February 4, 2027?",
+   "pages": [
+    "https://www.bankofengland.co.uk/news/2025/december/monetary-policy-committee-dates-for-2027",
+    "https://www.ecb.europa.eu/press/calendars/mgcgc/html/index.en.html"
+   ],
+   "key": {
+    "resolved": null,
+    "criterion": "The February 4, 2027 Monetary Policy Summary announces a Bank Rate different from the rate before it.",
+    "note": "Second page: latest MPC summary, to find"
+   }
+  },
+  {
+   "id": "q15",
+   "kind": "forecast",
+   "question": "Will the January 2027 CPI, released February 11, 2027, show 12-month all-items inflation at or above the latest published figure?",
+   "pages": [
+    "https://www.bls.gov/schedule/2027/02_sched_list.htm",
+    "https://www.ecb.europa.eu/press/calendars/mgcgc/html/index.en.html"
+   ],
+   "key": {
+    "resolved": null,
+    "criterion": "BLS CPI release of February 11, 2027: 12-month all-items change is at least the figure in the release before it.",
+    "note": "Second page: latest CPI news release, to find"
+   }
+  }
+ ]
+}

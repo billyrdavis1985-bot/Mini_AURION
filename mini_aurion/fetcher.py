@@ -464,6 +464,102 @@ class FetchBackend:
         return out
 
 
+MANIFEST_NAME = "pages.json"
+
+
+def load_frozen_pages(frozen_dir) -> dict:
+    """The url -> snapshot hash map of a frozen page set (B5). Every
+    named snapshot must exist and hash to its name, so a hand-edited
+    or half-copied freeze refuses before any arm reads it."""
+    frozen_dir = Path(frozen_dir)
+    try:
+        manifest = json.loads(
+            (frozen_dir / MANIFEST_NAME).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise FetchError("FETCH_NOT_FROZEN",
+                         f"no readable {MANIFEST_NAME} in {frozen_dir}"
+                         ) from exc
+    pages = manifest.get("pages") if isinstance(manifest, dict) else None
+    if not isinstance(pages, dict) or not pages:
+        raise FetchError("FETCH_NOT_FROZEN",
+                         f"{MANIFEST_NAME} has no pages map")
+    for url, digest in pages.items():
+        path = frozen_dir / "snapshots" / f"{digest}.json"
+        try:
+            raw = path.read_bytes()
+        except OSError as exc:
+            raise FetchError("FETCH_NOT_FROZEN",
+                             f"snapshot {digest[:12]} for {url} missing"
+                             ) from exc
+        if hashlib.sha256(raw).hexdigest() != digest:
+            raise FetchError("FETCH_NOT_FROZEN",
+                             f"snapshot {digest[:12]} for {url} does not"
+                             " hash to its name")
+    return dict(pages)
+
+
+def freeze_pages(urls: list, frozen_dir, **fetch_kwargs) -> dict:
+    """Fetch each URL once, live, and write the manifest. Operator PC
+    only: this is the one place a frozen set touches the network."""
+    frozen_dir = Path(frozen_dir)
+    pages = {}
+    for url in urls:
+        out = fetch_url(url, snapshot_dir=frozen_dir, **fetch_kwargs)
+        pages[url] = out["snapshot"]
+    (frozen_dir / MANIFEST_NAME).write_text(json.dumps(
+        {"frozen_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+         "pages": pages}, indent=1, sort_keys=True), encoding="utf-8")
+    return pages
+
+
+class ReplayBackend:
+    """fetch_url served from a frozen page set (B5): no network. The
+    frozen snapshot bytes are copied unchanged into the run's own
+    snapshot dir, so the hash a model cites is the frozen hash and the
+    critic checks quotes against the same bytes in every arm. A URL
+    outside the set refuses, as an unreachable page would."""
+
+    allow_private = False
+
+    def __init__(self, snapshot_dir, frozen_dir):
+        self.snapshot_dir = Path(snapshot_dir)
+        self.frozen_dir = Path(frozen_dir)
+        self.pages = load_frozen_pages(frozen_dir)
+        self.last_cost_nano = 0
+        self.last_receipt_detail: dict | None = None
+
+    def snapshot(self, url: str) -> tuple:
+        digest = self.pages.get(url)
+        if digest is None:
+            raise FetchError("FETCH_NOT_FROZEN",
+                             f"{url} is not in the frozen page set")
+        raw = (self.frozen_dir / "snapshots" / f"{digest}.json"
+               ).read_bytes()
+        out_dir = self.snapshot_dir / "snapshots"
+        out_dir.mkdir(parents=True, exist_ok=True)
+        target = out_dir / f"{digest}.json"
+        if not target.exists():
+            target.write_bytes(raw)
+        return digest, json.loads(raw.decode("utf-8"))
+
+    def call(self, name: str, args: dict) -> dict:
+        if name != "fetch_url":
+            raise KeyError(f"unknown tool {name!r}")
+        if not isinstance(args, dict) or not args.get("url"):
+            raise FetchError("FETCH_BAD_URL", "fetch_url needs a url")
+        digest, snap = self.snapshot(args["url"])
+        truncated = "\n[text truncated: showing " in snap["text"]
+        self.last_cost_nano = 0
+        self.last_receipt_detail = {
+            "snapshot": digest, "final_url": snap["final_url"],
+            "status": snap["status"], "truncated": truncated,
+            "replay": True}
+        return {"text": snap["text"], "snapshot": digest,
+                "final_url": snap["final_url"], "status": snap["status"],
+                "content_type": snap["content_type"],
+                "truncated": truncated}
+
+
 def require_public_only(backend) -> None:
     """Live runners call this on every fetch backend they build.
     allow_private disables D5 entirely; it exists for loopback tests,
