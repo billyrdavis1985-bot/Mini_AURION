@@ -32,7 +32,7 @@ from .specialist import CUT_REPLY_NOTE
 
 READER_BRIEF_VERSION = "m0.mini-aurion-reader-brief.v4"
 
-ANALYST_VERSION = "m0.mini-aurion-analyst.v2"
+ANALYST_VERSION = "m0.mini-aurion-analyst.v3"
 
 ANALYST_ID = "analyst"
 
@@ -55,6 +55,17 @@ The verifier sees only each claim and its quotes, never the notes or
 the pages. So each finding's evidence must include a quote that names
 its subject (for example the note's heading or title quote), not only a
 bare date or figure: copy that quote from the same note too.
+
+Word each claim no stronger than its quotes:
+- Keep the source's certainty. If a quote says "expected", "planned"
+  or "proposed", the claim says the same, never "scheduled", "set" or
+  "will".
+- Claim only what the notes say. Never claim that something is
+  missing, absent or not stated in the notes; leave out what they do
+  not cover.
+- Compare only at the precision the quotes give. Two dates known only
+  to the month are "both expected in April 2027", not "tied" or
+  "the same day", and neither is "first" over the other.
 
 Reply with a JSON object only, no markdown fences, no other text:
 {"findings": [{"type": "assessment", "claim": "<your judgment>",

@@ -341,9 +341,20 @@ class MultiPageTests(unittest.TestCase):
 
     def test_analyst_prompt_asks_for_a_subject_naming_quote(self):
         from mini_aurion.multipage import ANALYST_PROMPT
-        self.assertEqual(ANALYST_VERSION, "m0.mini-aurion-analyst.v2")
+        self.assertEqual(ANALYST_VERSION, "m0.mini-aurion-analyst.v3")
         self.assertIn("a quote that names", ANALYST_PROMPT)
         self.assertIn("its subject", ANALYST_PROMPT)
+
+    def test_analyst_prompt_v3_wording_rules(self):
+        # D3-lineage gate run 1: the two findings the operator labelled
+        # unsupported overstated their quotes ("scheduled" for
+        # "Expected", a tie from month-only dates, an absence claim).
+        from mini_aurion.multipage import ANALYST_PROMPT
+        self.assertIn("Keep the source's certainty", ANALYST_PROMPT)
+        self.assertIn('never "scheduled"', ANALYST_PROMPT)
+        self.assertIn("Never claim that something is", ANALYST_PROMPT)
+        self.assertIn("precision the quotes give", ANALYST_PROMPT)
+        self.assertIn('not "tied"', ANALYST_PROMPT)
 
     # ---- gates -------------------------------------------------------
 
