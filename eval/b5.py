@@ -571,12 +571,12 @@ def run_batch(args, *, model_factory=None) -> int:
             model = model_factory()
     batch_cap = _cap_nano(args.batch_cap_usd)
     per_run = _cap_nano(args.cap_usd)
-    spent = sum(json.loads(p.read_text())["spent_nano"]
+    spent = sum(json.loads(p.read_text(encoding="utf-8"))["spent_nano"]
                 for p in (out_dir / args.arm).glob("q??-r?.json"))
     for rep in range(1, args.repeats + 1):
         for q in questions:
             path = result_path(out_dir, args.arm, q["id"], rep)
-            if path.exists() and json.loads(path.read_text())[
+            if path.exists() and json.loads(path.read_text(encoding="utf-8"))[
                     "status"] == "ok":
                 continue        # resume: valid runs are kept
             if spent + per_run > batch_cap:
@@ -888,7 +888,8 @@ def main(argv=None) -> int:
         result = score(data["questions"], args.results, labels)
         print_score(result)
         if args.json:
-            Path(args.json).write_text(json.dumps(result, indent=1))
+            Path(args.json).write_text(json.dumps(result, indent=1),
+                                       encoding="utf-8")
         return 0
     except (B5Error, FetchError) as exc:
         print(f"refusing: {exc}")
