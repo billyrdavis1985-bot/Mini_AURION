@@ -360,6 +360,13 @@ text. Until the gate passes, the incumbent D3 (support prompt v1) stays
 in force everywhere, and lineage is off unless a runner passes
 `--support-lineage`.
 
+**Outcome (2026-12-31): not adopted.** The gate failed rule 2 on real
+verdicts: lineage cleared two findings the operator labelled unsupported
+(an absence claim and run 6's cross-page tie). Its six INVALID legs were
+the gate's own $0.75 budget refusing the last Meta checks, not a verifier
+outage. Record: `docs/demos/D3-lineage-gate.md`. v1 stays the support
+check and the opt-in flag stays off.
+
 ### Why
 
 B4 run 6 met every Demo item but one. The analyst's assessment "Node.js
