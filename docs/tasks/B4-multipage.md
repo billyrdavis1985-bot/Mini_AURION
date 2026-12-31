@@ -208,6 +208,27 @@ None of this is a pass/fail gate. The rows move only if the brief shows
 the whole Meaning; the verify and baseline numbers are recorded either
 way.
 
+### Closing rule (operator, frozen 2026-12-31 before run 9)
+
+Runs 7 and 8 had one setup and got opposite support verdicts on nearly
+the same cross-page finding, so one passing run does not close B4.
+
+- **Setup:** runs 9, 10 and 11 all use runner commit `c26901e`
+  (analyst brief v3, support v1), with this question, pages, routing
+  (`eval/routing-b4.json`) and stage caps. The operator's demo script is
+  pinned to that commit and refuses any other. Nothing changes between
+  the runs.
+- **A run passes** if it meets every Demo item above as written, and
+  the operator labels its cross-page analyst finding (the one that
+  clears support) supported. The operator labels from a sheet that
+  shows only the claim and its quotes, without the checker's verdict.
+- **B4 passes** if at least 2 of the 3 runs pass. A run that crashes or
+  stops on a budget cap does not count and gets one rerun.
+- **On a miss** (fewer than 2 of 3), B4 is recorded as not passed, with
+  no tweak-and-rerun. Any next step is a written proposal the operator
+  reviews first.
+- **Cost:** about $0.90 per run, about $2.75 for the three.
+
 ## Non-goals
 
 - Source discovery or search.
