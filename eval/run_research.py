@@ -40,7 +40,7 @@ from mini_aurion.contract import (Criterion, TaskContract,  # noqa: E402
                                   contract_hash)
 from mini_aurion.critic import Critic  # noqa: E402
 from mini_aurion.fetcher import (FetchBackend, FetchError,  # noqa: E402
-                                 require_public_only)
+                                 ReplayBackend, require_public_only)
 from mini_aurion.ledger import Ledger  # noqa: E402
 from mini_aurion.memory import Memory  # noqa: E402
 from mini_aurion.orchestrator import Orchestrator  # noqa: E402
@@ -133,6 +133,15 @@ def _write_proc(state_dir: Path, task_id: str, ledger, routing_hash,
                                          encoding="utf-8")
 
 
+def _fetch_backend(args, state_dir):
+    """Live fetch, or (B5) a frozen page set served with no network,
+    so every arm of a benchmark reads the same bytes."""
+    frozen = getattr(args, "replay_pages", None)
+    if frozen:
+        return ReplayBackend(state_dir, frozen)
+    return FetchBackend(state_dir)
+
+
 def _load_routing(path: str) -> Router:
     try:
         return Router(load_routing_table(path))
@@ -179,8 +188,8 @@ def run_mode(args, head: str) -> int:
                     mechanical_checks=frozenset({"critic"}))
     try:
         registry = ToolRegistry()
-        backend = FetchBackend(state_dir)
         try:
+            backend = _fetch_backend(args, state_dir)
             require_public_only(backend)
         except FetchError as exc:
             return _refuse(str(exc))
@@ -348,7 +357,7 @@ def multipage_mode(args, head: str, *, router_factory=None,
     router_factory = router_factory or (
         lambda: _load_routing(args.routing))
     backend_factory = backend_factory or (
-        lambda state_dir: FetchBackend(state_dir))
+        lambda state_dir: _fetch_backend(args, state_dir))
     router = router_factory()
     reason = check_multipage_seats(router)
     if reason:
@@ -376,8 +385,8 @@ def multipage_mode(args, head: str, *, router_factory=None,
     try:
         readers = []
         for i, url in enumerate(pages, 1):
-            backend = backend_factory(state_dir)
             try:
+                backend = backend_factory(state_dir)
                 require_public_only(backend)
             except FetchError as exc:
                 return _refuse(str(exc))
@@ -458,6 +467,7 @@ def multipage_mode(args, head: str, *, router_factory=None,
             "predictions": str(state_dir / "predictions.jsonl"),
             "synthesized": result.get("synthesized", False),
             "text": result.get("text", ""),
+            "evidence": result.get("evidence", []),
             "note": result.get("note", ""),
             "page_results": result.get("pages", []),
             "findings": result["findings"],
@@ -656,6 +666,9 @@ def main(argv=None) -> int:
     # Verify mode only: a replay-gate source that carries facts and no
     # plant (eval/d3_gate.py). Plain verify legs still need a plant.
     parser.add_argument("--allow-no-plants", action="store_true")
+    # B5: serve fetch_url from a frozen page set (eval/b5.py freeze)
+    # instead of the network. Run and multi-page modes only.
+    parser.add_argument("--replay-pages", default=None)
     args = parser.parse_args(argv)
     if not args.live:
         return _refuse("live model calls need --live")
@@ -675,6 +688,9 @@ def main(argv=None) -> int:
         return _refuse("runner tree is unknown or has uncommitted"
                        " tracked changes; commit or stash first")
     if args.verify:
+        if args.replay_pages:
+            return _refuse("--replay-pages is for run and multi-page"
+                           " modes, not --verify")
         return verify_mode(args, head)
     if args.pages:
         return multipage_mode(args, head)
