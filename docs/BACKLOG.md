@@ -3,14 +3,19 @@
 Non-blocking findings and known gaps. Nothing here gets its own PR unless a
 milestone needs it (VISION.md rule 4).
 
+As of 2027-01-01 Mini-AURION is a frozen lab: B4 ended early, the B5
+usefulness benchmark is parked until after AURION's Phase 3, and the
+operations gaps below moved to AURION's Phase 1. `docs/TRANSFER.md` says
+what carries over.
+
 ## Open
 
 | Item | Source | Scheduled in |
 | --- | --- | --- |
-| Dead-man's switch: heartbeat-on-serve + `--check` landed (M7 PR4); check-from-elsewhere for full coverage still open | M7 PR4 + OPERATIONS section 4 | operations future |
-| Receipt store: code-level WRITE confinement landed (STORE_PROTECTED denials, all runners pass their state dir); OS-level separation (broker UID/service) still open | M7 PR2 + OPERATIONS section 5 | broker future |
-| Planner decomposition: retested in B3 on a two-part code question (recorded legs split correctly; one 3-way split in variance, F14). Research decomposition by page not yet tried | EXPERIMENTS F2, F14 | B4 |
-| Multi-page tasks do not resume: `resume_task` refuses them ("multi-page tasks do not resume yet"), so a killed or crashed B4 run restarts from scratch and re-spends its reads. Checkpoints exist at each stage boundary; replaying them is the missing piece. | B4 PR3 (`orchestrator.resume_task`) | before multi-page runs long enough to be worth resuming |
+| Dead-man's switch: heartbeat-on-serve + `--check` landed (M7 PR4); check-from-elsewhere for full coverage still open | M7 PR4 + OPERATIONS section 4 | moved to AURION Phase 1 (separate scheduled job), `docs/TRANSFER.md` |
+| Receipt store: code-level WRITE confinement landed (STORE_PROTECTED denials, all runners pass their state dir); OS-level separation (broker UID/service) still open | M7 PR2 + OPERATIONS section 5 | moved to AURION Phase 1 (broker owns the store; known limit: workers still run as the same Windows user as the broker), `docs/TRANSFER.md` |
+| Planner decomposition: retested in B3 on a two-part code question (recorded legs split correctly; one 3-way split in variance, F14). Research decomposition by page done by hand in B4 (one reader per seeded page), not by the planner | EXPERIMENTS F2, F14 | not scheduled (Mini-AURION frozen as a lab) |
+| Multi-page tasks do not resume: `resume_task` refuses them ("multi-page tasks do not resume yet"), so a killed or crashed B4 run restarts from scratch and re-spends its reads. Checkpoints exist at each stage boundary; replaying them is the missing piece. | B4 PR3 (`orchestrator.resume_task`) | moved to AURION Phase 1 (durable workflow runner), `docs/TRANSFER.md` |
 | Model prices unverified against a real invoice, for every paid provider | muse.py; B1 | operator: compare one invoice per provider against the ledger |
 | A local tool-capable model strong enough to investigate (llama3.1:8b connects but cannot answer exactly; gemma3:12b and mistral-nemo reject tools) | EXPERIMENTS F11 | operator decision, hardware-dependent |
 | Debug request dump (`MINI_AURION_DEBUG_BODY`) writes prompt contents with default file permissions | B1 review (#60) | when next touched |

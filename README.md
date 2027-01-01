@@ -28,9 +28,14 @@ status, and the demo that proves it. In short:
 | Cheap tiers do volume | Built ([B1 demo](docs/demos/B1.md)) |
 | Premium tiers decide and verify | Built ([B1 demo](docs/demos/B1.md)) |
 | Operator control (local Monitor) | Built ([Monitor demo](docs/demos/monitor.md)) |
-| Research from outside sources | Partial: seeded, single-page envelope ([B2 demo](docs/demos/B2.md)); B4 next |
-| Multi-agent collaboration | Partial: parallel specialists and verified-only notes ([B3 demo](docs/demos/B3.md)); B4 next |
+| Research from outside sources | Partial: seeded, single-page envelope ([B2 demo](docs/demos/B2.md)); multi-page runs end to end but not reliably ([B4](docs/demos/B4.md)) |
+| Multi-agent collaboration | Partial: parallel specialists and verified-only notes ([B3 demo](docs/demos/B3.md)); agents building on each other's notes shown, not reliably ([B4](docs/demos/B4.md)) |
 | Autonomous workflow | Partial ([M7 demo](docs/demos/M7.md)) |
+
+As of 2027-01-01 Mini-AURION is a frozen lab: B4 ended early (works
+end to end, reliability not proven), the B5 usefulness benchmark is
+parked, and the next work happens in AURION. See
+[docs/TRANSFER.md](docs/TRANSFER.md) for what carries over.
 
 ## Rules
 
@@ -120,6 +125,7 @@ receipted at task start.
 | `tests/` | suite over disposable state; `test_review_findings*` are regression guards |
 | `OPERATIONS.md` | operating constitution |
 | `VISION.md` | commitments, statuses, build order; a gate, not a description |
+| `docs/TRANSFER.md` | what carries over to AURION and PRAXIS, and where the open work went |
 | `EXPERIMENTS.md` | findings, with cost in dollars and seconds |
 | `docs/adr/` | architecture decision records |
 | `docs/tasks/` | builder task specs, each with its demo |
