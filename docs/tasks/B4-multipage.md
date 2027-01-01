@@ -238,6 +238,11 @@ three runs on runner commit `0d1ce36` (`0d1ce360188ebdeaa0f5745f228c3041f4f53175
 plus that cap change only. About $1.05 per run, about $3.15 for the
 three.
 
+*Outcome 2027-01-01:* the operator ended B4 early after runs 9 and 10,
+before labelling either and before run 11. B4 is recorded as not a pass
+under this rule: it works end to end, and its reliability is not proven
+(`docs/demos/B4.md`).
+
 ## Non-goals
 
 - Source discovery or search.

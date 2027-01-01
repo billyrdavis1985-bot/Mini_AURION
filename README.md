@@ -28,8 +28,8 @@ status, and the demo that proves it. In short:
 | Cheap tiers do volume | Built ([B1 demo](docs/demos/B1.md)) |
 | Premium tiers decide and verify | Built ([B1 demo](docs/demos/B1.md)) |
 | Operator control (local Monitor) | Built ([Monitor demo](docs/demos/monitor.md)) |
-| Research from outside sources | Partial: seeded, single-page envelope ([B2 demo](docs/demos/B2.md)); B4 next |
-| Multi-agent collaboration | Partial: parallel specialists and verified-only notes ([B3 demo](docs/demos/B3.md)); B4 next |
+| Research from outside sources | Partial: seeded, single-page envelope ([B2 demo](docs/demos/B2.md)); multi-page runs end to end but not reliably ([B4](docs/demos/B4.md)) |
+| Multi-agent collaboration | Partial: parallel specialists and verified-only notes ([B3 demo](docs/demos/B3.md)); agents building on each other's notes shown, not reliably ([B4](docs/demos/B4.md)) |
 | Autonomous workflow | Partial ([M7 demo](docs/demos/M7.md)) |
 
 ## Rules
